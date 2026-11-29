@@ -26,13 +26,19 @@ target_include_directories(glad PUBLIC
 find_package(OpenGL REQUIRED)
 
 # Our renderer
-add_executable(Renderer
+add_executable(mage
     src/main.cpp
+    src/Shader.cpp
+    src/Shader.h
 )
 
 # Link dependencies
-target_link_libraries(Renderer PRIVATE
+target_link_libraries(mage PRIVATE
     glfw
     glad
     OpenGL::GL
+)
+
+target_compile_definitions(mage PRIVATE
+    MAGE_SHADER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders"
 )
