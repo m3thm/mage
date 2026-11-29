@@ -2,11 +2,6 @@
 #include <GLFW/glfw3.h>
 #include <iostream>
 
-// update the viewport when the window is resized.
-void framebufferSizeCallback(GLFWwindow* window, int width, int height) {
-	glViewport(0, 0, width, height);
-}
-
 // handle keyboard input
 void processInput(GLFWwindow* window) {
 	if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
@@ -144,14 +139,11 @@ int main() {
 	// viewport is the pixel region where opengl maps rendered geometry.
 	glViewport(0, 0, 800, 600); 
 
-	// register the callback function for updating the viewport when resized.
-	glfwSetFramebufferSizeCallback(window, framebufferSizeCallback);
-
 	// Print OpenGL version
 	std::cout << "OpenGL version: " << glGetString(GL_VERSION) << '\n';
 
 	// Enable v-sync
-	glfwSwapInterval(0);
+	glfwSwapInterval(1);
 
 	// Shader compilation and buffer creation should happen during initialization, not every frame.
 	unsigned int shaderProgram = createShaderProgram(vertexShaderSource, fragmentShaderSource);
@@ -217,30 +209,35 @@ int main() {
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
 
 	// the render loop.
-	while (!glfwWindowShouldClose(window)) {
+	while (!glfwWindowShouldClose(window))
+	{
+		// Process events and input
 		glfwPollEvents();
-
-		// Input
 		processInput(window);
-		
-		// rendering commands go here 
-		glClearColor(0.29f, 0.28f, 0.69f, 1.0f);
+
+		// Update viewport
+		int width, height;
+		glfwGetFramebufferSize(window, &width, &height);
+
+		if (width == 0 || height == 0)
+		{
+			glfwWaitEvents();
+			continue;
+		}
+
+		glViewport(0, 0, width, height);
+
+		// Clear framebuffer
+		glClearColor(0.2f, 0.3f, 0.3f, 1.0f);
 		glClear(GL_COLOR_BUFFER_BIT);
 
-		// activate shader program
+		// Render geometry
 		glUseProgram(shaderProgram);
-
-		// bind vertex array
 		glBindVertexArray(VAO);
-
 		glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
 
-		// display frame
+		// Present frame
 		glfwSwapBuffers(window);
-		glfwPollEvents();
-
-		glfwSwapBuffers(window);
-		glfwPollEvents();
 	}
 
 	glDeleteBuffers(1, &EBO);
