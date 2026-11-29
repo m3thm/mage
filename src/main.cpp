@@ -1,5 +1,6 @@
 #include <glad/glad.h> // always include glad before glfw.
 #include <GLFW/glfw3.h>
+#include <cmath>
 #include <iostream>
 
 // handle keyboard input
@@ -32,15 +33,18 @@ const char* vertexShaderSource = R"(
 )";
 
 // fragment shader
+//mage naming convention: u prefix for uniform variables and the a prefix for vertex attributes.
 const char* fragmentShaderSource = R"(
-    #version 330 core
+	#version 330 core
 
-    out vec4 FragColor;
+	out vec4 FragColor;
 
-    void main()
-    {
-        FragColor = vec4(1.0, 0.5, 0.2, 1.0);
-    }
+	uniform vec4 uColor;
+
+	void main()
+	{
+		FragColor = uColor;
+	}
 )";
 
 // function for compiling shaders. 
@@ -157,6 +161,8 @@ int main() {
 		return -1;
 	}
 
+	int colorLocation = glGetUniformLocation(shaderProgram, "uColor");
+
 	float vertices[] = {
 		 0.5f,  0.5f, 0.0f, // 0: Top right
 		 0.5f, -0.5f, 0.0f, // 1: Bottom right
@@ -236,6 +242,14 @@ int main() {
 
 		// Render geometry
 		glUseProgram(shaderProgram);
+
+		// animated green color using uniforms.
+		float time = static_cast<float>(glfwGetTime());
+
+		float greenValue = std::sin(time) * 0.5f + 0.5f;
+
+		glUniform4f(colorLocation, 0.0f, greenValue, 0.0f, 1.0f);
+
 		glBindVertexArray(VAO);
 		glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
 
