@@ -1,6 +1,5 @@
 #include <glad/glad.h> // always include glad before glfw.
 #include <GLFW/glfw3.h>
-#include <cmath>
 #include <iostream>
 
 // handle keyboard input
@@ -25,10 +24,14 @@ const char* vertexShaderSource = R"(
     #version 330 core
 
     layout (location = 0) in vec3 aPos;
+	layout (location = 1) in vec3 aColor;
+
+	out vec3 vertexColor;	
 
     void main()
     {
         gl_Position = vec4(aPos, 1.0);
+		vertexColor = aColor;
     }
 )";
 
@@ -37,13 +40,12 @@ const char* vertexShaderSource = R"(
 const char* fragmentShaderSource = R"(
 	#version 330 core
 
+	in vec3 vertexColor;
 	out vec4 FragColor;
-
-	uniform vec4 uColor;
 
 	void main()
 	{
-		FragColor = uColor;
+		FragColor = vec4(vertexColor, 1.0);
 	}
 )";
 
@@ -142,10 +144,6 @@ int main() {
 		return -1;
 	}
 
-	// define the viewport. 
-	// viewport is the pixel region where opengl maps rendered geometry.
-	glViewport(0, 0, 800, 600); 
-
 	// Print OpenGL version
 	std::cout << "OpenGL version: " << glGetString(GL_VERSION) << '\n';
 
@@ -161,28 +159,20 @@ int main() {
 		return -1;
 	}
 
-	int colorLocation = glGetUniformLocation(shaderProgram, "uColor");
-
 	float vertices[] = {
-		 0.5f,  0.5f, 0.0f, // 0: Top right
-		 0.5f, -0.5f, 0.0f, // 1: Bottom right
-		-0.5f, -0.5f, 0.0f, // 2: Bottom left
-		-0.5f,  0.5f, 0.0f  // 3: Top left
-	};
-
-	unsigned int indices[] = {
-		0, 1, 3, // First triangle
-		1, 2, 3  // Second triangle
+		// Position             // Color
+		 0.5f, -0.5f, 0.0f,    1.0f, 0.0f, 0.0f,
+		-0.5f, -0.5f, 0.0f,    0.0f, 1.0f, 0.0f,
+		 0.0f,  0.5f, 0.0f,    0.0f, 0.0f, 1.0f
 	};
 
 	// VBO (Vertex Buffer Object) - Stores the actual vertex data in an OpenGL buffer.
 	// VAO (Vertex Array Object) - Stores vertex attribute configurations and their associated buffers.
 	// EBO (Element Buffer Object) - Stores indices referencing vertices, allowing us to reuse them.
-	unsigned int VAO, VBO, EBO;
+	unsigned int VAO, VBO;
 
 	glGenVertexArrays(1, &VAO); // generates a VAO Id.
 	glGenBuffers(1, &VBO); // generates a buffer Id.
-	glGenBuffers(1, &EBO);
 
 	glBindVertexArray(VAO); // selects the active VAO.
 
@@ -197,23 +187,15 @@ int main() {
 	*/
 	glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW); 
 
-	// upload index data
-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
-
-	glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
-
-	/*
-	This call configures shader attribute location 0 to read 3 unnormalized float components 
-	per vertex (GL_FLOAT, GL_FALSE), spaced by a 12-byte stride (3 * sizeof(float)) starting 
-	at offset 0 (nullptr).
-	The VAO remembers this configuration and the VBO associated with the attribute.
-	*/
-	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), nullptr);
+	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), nullptr);
 
 	glEnableVertexAttribArray(0);
 	
-	// we don't unbind the EBO, since the VAO remembers the EBO binding and unbinding while 
-	// it is active would remove that association.
+	// Color Atrribute
+	glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
+
+	glEnableVertexAttribArray(1);
+
 	glBindVertexArray(0);
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
 
@@ -243,21 +225,13 @@ int main() {
 		// Render geometry
 		glUseProgram(shaderProgram);
 
-		// animated green color using uniforms.
-		float time = static_cast<float>(glfwGetTime());
-
-		float greenValue = std::sin(time) * 0.5f + 0.5f;
-
-		glUniform4f(colorLocation, 0.0f, greenValue, 0.0f, 1.0f);
-
 		glBindVertexArray(VAO);
-		glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
+		glDrawArrays(GL_TRIANGLES, 0, 3);
 
 		// Present frame
 		glfwSwapBuffers(window);
 	}
 
-	glDeleteBuffers(1, &EBO);
 	glDeleteVertexArrays(1, &VAO);
 	glDeleteBuffers(1, &VBO);
 	glDeleteProgram(shaderProgram);
