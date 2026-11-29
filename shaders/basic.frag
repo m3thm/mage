@@ -4,6 +4,12 @@ in vec3 vertexColor;
 
 out vec4 FragColor;
 
-void main() {
-    FragColor = vec4(vertexColor, 1.0);
+uniform float uBrightness;
+
+void main()
+{
+    FragColor = vec4(
+        vertexColor * uBrightness,
+        1.0
+    );
 }

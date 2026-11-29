@@ -135,6 +135,12 @@ int main() {
 			// activate shader
 			shader.use();
 
+			float time = static_cast<float>(glfwGetTime());
+
+			float brightness = std::sin(time) * 0.5f + 0.5f;
+
+			shader.setFloat("uBrightness", brightness);
+
 			// Render geometry
 			glBindVertexArray(VAO);
 			glDrawArrays(GL_TRIANGLES, 0, 3);
