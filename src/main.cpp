@@ -71,7 +71,7 @@ unsigned int createShaderProgram(const char* vertexSource, const char* fragmentS
 	unsigned int vertexShader = compileShader(GL_VERTEX_SHADER, vertexSource);
 	unsigned int fragmentShader = compileShader(GL_FRAGMENT_SHADER, fragmentSource);
 
-	if (!vertexShader || !fragmentSource) {
+	if (!vertexShader || !fragmentShader) {
 		if (vertexShader) {
 			glDeleteShader(vertexShader);
 		}
@@ -109,7 +109,10 @@ unsigned int createShaderProgram(const char* vertexSource, const char* fragmentS
 
 int main() {
 	// initialize GLFW and request an OpenGL 3.3 core context.
-	glfwInit();
+	if (!glfwInit()) {
+		std::cerr << "failed to initialize GLFW\n";
+		return -1;
+	}
 
 	glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
 	glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
