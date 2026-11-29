@@ -1,10 +1,10 @@
-#include "shader.cpp"
+#include "Shader.h"
 
 #include <fstream>
 #include <sstream>
 #include <iostream>
 
-std::string shader::readFile(const char* path) {
+std::string Shader::readFile(const char* path) {
 	std::ifstream file(path);
 
 	if (!file.is_open()) {
@@ -12,13 +12,13 @@ std::string shader::readFile(const char* path) {
 		return {};
 	}
 
-	std::stringStream stream;
-	stream << file.rbuf();
+	std::stringstream stream;
+	stream << file.rdbuf();
 
 	return stream.str();
 }
 
-unsigned int shader::compileShader(unsigned int type, const char* source)
+unsigned int Shader::compileShader(unsigned int type, const char* source)
 {
 	unsigned int shader = glCreateShader(type);
 
@@ -42,7 +42,7 @@ unsigned int shader::compileShader(unsigned int type, const char* source)
 	return shader;
 }
 
-shader::shader(const char* vertexPath, const char* fragmentPath) {
+Shader::Shader(const char* vertexPath, const char* fragmentPath) {
 	// read shader source files
 	std::string vertexCode = readFile(vertexPath);
 	std::string fragmentCode = readFile(fragmentPath);
@@ -89,25 +89,25 @@ shader::shader(const char* vertexPath, const char* fragmentPath) {
 	}
 }
 
-shader::~shader() {
+Shader::~Shader() {
 	if (m_ID != 0) {
 		glDeleteProgram(m_ID);
 	}
 }
 
-void shader::use() const {
-	gluseProgram(m_ID);
+void Shader::use() const {
+	glUseProgram(m_ID);
 }
 
-bool shader::isValid() const {
+bool Shader::isValid() const {
 	return m_ID != 0;
 }
 
-unsigned int shader::getID() const {
+unsigned int Shader::getID() const {
 	return m_ID;
 }
 
-void shader::setBool(const std::string& name, bool value) const {
+void Shader::setBool(const std::string& name, bool value) const {
 	glUniform1i(glGetUniformLocation(m_ID, name.c_str()), static_cast<int>(value));
 }
 

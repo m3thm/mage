@@ -1,6 +1,6 @@
 #include <glad/glad.h> // always include glad before glfw.
 #include <GLFW/glfw3.h>
-#include "shader.h"
+#include "Shader.h"
 #include <iostream>
 
 // handle keyboard input
@@ -58,7 +58,7 @@ int main() {
 	glfwSwapInterval(1);
 	
 	{
-		shader shader(
+		Shader shader(
 			MAGE_SHADER_DIR "/basic.vert",
 			MAGE_SHADER_DIR "/basic.frag"
 		);
