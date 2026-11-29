@@ -12,6 +12,16 @@ void processInput(GLFWwindow* window) {
 	if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
 		glfwSetWindowShouldClose(window, true);
 	}
+
+	if (glfwGetKey(window, GLFW_KEY_F1) == GLFW_PRESS)
+	{
+		glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	}
+
+	if (glfwGetKey(window, GLFW_KEY_F2) == GLFW_PRESS)
+	{
+		glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+	}
 }
 
 // vertex shader (GLSL).
@@ -153,18 +163,25 @@ int main() {
 	}
 
 	float vertices[] = {
-	-0.5f, -0.5f, 0.0f, // Bottom left
-	 0.5f, -0.5f, 0.0f, // Bottom right
-	 0.0f,  0.5f, 0.0f  // Top center
+		 0.5f,  0.5f, 0.0f, // 0: Top right
+		 0.5f, -0.5f, 0.0f, // 1: Bottom right
+		-0.5f, -0.5f, 0.0f, // 2: Bottom left
+		-0.5f,  0.5f, 0.0f  // 3: Top left
+	};
+
+	unsigned int indices[] = {
+		0, 1, 3, // First triangle
+		1, 2, 3  // Second triangle
 	};
 
 	// VBO (Vertex Buffer Object) - Stores the actual vertex data in an OpenGL buffer.
 	// VAO (Vertex Array Object) - Stores vertex attribute configurations and their associated buffers.
 	// EBO (Element Buffer Object) - Stores indices referencing vertices, allowing us to reuse them.
-	unsigned int VAO, VBO;
+	unsigned int VAO, VBO, EBO;
 
 	glGenVertexArrays(1, &VAO); // generates a VAO Id.
 	glGenBuffers(1, &VBO); // generates a buffer Id.
+	glGenBuffers(1, &EBO);
 
 	glBindVertexArray(VAO); // selects the active VAO.
 
@@ -179,6 +196,11 @@ int main() {
 	*/
 	glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW); 
 
+	// upload index data
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
+
+	glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
+
 	/*
 	This call configures shader attribute location 0 to read 3 unnormalized float components 
 	per vertex (GL_FLOAT, GL_FALSE), spaced by a 12-byte stride (3 * sizeof(float)) starting 
@@ -188,12 +210,16 @@ int main() {
 	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), nullptr);
 
 	glEnableVertexAttribArray(0);
-
+	
+	// we don't unbind the EBO, since the VAO remembers the EBO binding and unbinding while 
+	// it is active would remove that association.
 	glBindVertexArray(0);
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
 
 	// the render loop.
 	while (!glfwWindowShouldClose(window)) {
+		glfwPollEvents();
+
 		// Input
 		processInput(window);
 		
@@ -207,9 +233,7 @@ int main() {
 		// bind vertex array
 		glBindVertexArray(VAO);
 
-		// draw triangle. 
-		// starting from the first vertex, process three vertices.
-		glDrawArrays(GL_TRIANGLES, 0, 3);
+		glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
 
 		// display frame
 		glfwSwapBuffers(window);
@@ -219,6 +243,7 @@ int main() {
 		glfwPollEvents();
 	}
 
+	glDeleteBuffers(1, &EBO);
 	glDeleteVertexArrays(1, &VAO);
 	glDeleteBuffers(1, &VBO);
 	glDeleteProgram(shaderProgram);
