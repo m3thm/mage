@@ -1,15 +1,13 @@
 #version 330 core
 
 in vec3 vertexColor;
+in vec2 texCoord;
 
 out vec4 FragColor;
 
-uniform float uBrightness;
+uniform sampler2D uTexture;
 
 void main()
 {
-    FragColor = vec4(
-        vertexColor * uBrightness,
-        1.0
-    );
+    FragColor = texture(uTexture, texCoord);
 }

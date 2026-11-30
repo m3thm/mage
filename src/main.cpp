@@ -1,6 +1,7 @@
 #include <glad/glad.h> // always include glad before glfw.
 #include <GLFW/glfw3.h>
 #include "Shader.h"
+#include <stb_image.h>
 #include <iostream>
 
 // handle keyboard input
@@ -18,6 +19,176 @@ void processInput(GLFWwindow* window) {
 	{
 		glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
 	}
+}
+
+unsigned int loadTexture(const char* path) {
+	int width, height, nrChannels;
+
+	unsigned char* data = stbi_load(path, &width, &height, &nrChannels, STBI_rgb_alpha);
+
+	if (!data) {
+		std::cerr << "failed to load texture: " << path << '\n';
+		return 0;
+	}
+
+	unsigned int texture;
+
+	// generates one texture name and stores it in our texture variable.
+	// just like VAO and VBO IDs, this integer is a handle that references an OpenGL resource.
+	glGenTextures(1, &texture);
+
+	// selects the texture for operations on the GL_TEXTURE_2D target of the active texture unit.
+	// subsequent configuration and upload operations affect this bound texture.
+	glBindTexture(GL_TEXTURE_2D, texture);
+
+	// texture wrapping
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+	
+	// texture filtering
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+	// upload image data
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+
+	glGenerateMipmap(GL_TEXTURE_2D);
+	stbi_image_free(data);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	
+	return texture;
+}
+
+int runRenderer(GLFWwindow* window)
+{
+	Shader shader(
+		MAGE_SHADER_DIR "/basic.vert",
+		MAGE_SHADER_DIR "/basic.frag"
+	);
+
+	if (!shader.isValid())
+	{
+		return -1;
+	}
+
+	// Flip images to match our UV convention
+	stbi_set_flip_vertically_on_load(true);
+
+	unsigned int texture = loadTexture(
+		MAGE_TEXTURE_DIR "/container.jpg"
+	);
+
+	if (texture == 0)
+	{
+		return -1;
+	}
+
+	float vertices[] = {
+		// Position           // Color             // UV
+		-0.5f,-0.5f, 0.0f,    1.0f, 0.0f, 0.0f,   0.0f, 0.0f,
+		 0.5f,-0.5f, 0.0f,    0.0f, 1.0f, 0.0f,   1.0f, 0.0f,
+		 0.5f, 0.5f, 0.0f,    0.0f, 0.0f, 1.0f,   1.0f, 1.0f,
+		-0.5f, 0.5f, 0.0f,    1.0f, 1.0f, 0.0f,   0.0f, 1.0f
+	};
+
+	unsigned int indices[] = {
+		0, 1, 2,
+		2, 3, 0
+	};
+
+	unsigned int VAO, VBO, EBO;
+
+	glGenVertexArrays(1, &VAO);
+	glGenBuffers(1, &VBO);
+	glGenBuffers(1, &EBO);
+
+	glBindVertexArray(VAO);
+
+	glBindBuffer(GL_ARRAY_BUFFER, VBO);
+	glBufferData(
+		GL_ARRAY_BUFFER, sizeof(vertices),
+		vertices, GL_STATIC_DRAW
+	);
+
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
+	glBufferData(
+		GL_ELEMENT_ARRAY_BUFFER, sizeof(indices),
+		indices, GL_STATIC_DRAW
+	);
+
+	// Position
+	glVertexAttribPointer(
+		0, 3, GL_FLOAT, GL_FALSE,
+		8 * sizeof(float), nullptr
+	);
+	glEnableVertexAttribArray(0);
+
+	// Color
+	glVertexAttribPointer(
+		1, 3, GL_FLOAT, GL_FALSE,
+		8 * sizeof(float),
+		(void*)(3 * sizeof(float))
+	);
+	glEnableVertexAttribArray(1);
+
+	// UV
+	glVertexAttribPointer(
+		2, 2, GL_FLOAT, GL_FALSE,
+		8 * sizeof(float),
+		(void*)(6 * sizeof(float))
+	);
+	glEnableVertexAttribArray(2);
+
+	glBindVertexArray(0);
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+	// Assign sampler to texture unit 0
+	shader.use();
+	shader.setInt("uTexture", 0);
+
+	// Render loop
+	while (!glfwWindowShouldClose(window))
+	{
+		glfwPollEvents();
+		processInput(window);
+
+		// Preserve our viewport resizing fix
+		int width, height;
+		glfwGetFramebufferSize(window, &width, &height);
+
+		if (width == 0 || height == 0)
+		{
+			glfwWaitEvents();
+			continue;
+		}
+
+		glViewport(0, 0, width, height);
+
+		glClearColor(0.2f, 0.3f, 0.3f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT);
+
+		shader.use();
+
+		// Bind texture to unit 0
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, texture);
+
+		// Render indexed rectangle
+		glBindVertexArray(VAO);
+		glDrawElements(
+			GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr
+		);
+
+		glfwSwapBuffers(window);
+	}
+
+	// Release GPU resources
+	glDeleteVertexArrays(1, &VAO);
+	glDeleteBuffers(1, &VBO);
+	glDeleteBuffers(1, &EBO);
+	glDeleteTextures(1, &texture);
+
+	return 0;
 }
 
 int main() {
@@ -57,106 +228,11 @@ int main() {
 	// Enable v-sync
 	glfwSwapInterval(1);
 	
-	{
-		Shader shader(
-			MAGE_SHADER_DIR "/basic.vert",
-			MAGE_SHADER_DIR "/basic.frag"
-		);
+	int result = runRenderer(window);
 
-		if (!shader.isValid()) {
-			glfwDestroyWindow(window);
-			glfwTerminate();
-			return -1;
-		}
-
-		float vertices[] = {
-			// Position             // Color
-			 0.5f, -0.5f, 0.0f,    1.0f, 0.0f, 0.0f,
-			-0.5f, -0.5f, 0.0f,    0.0f, 1.0f, 0.0f,
-			 0.0f,  0.5f, 0.0f,    0.0f, 0.0f, 1.0f
-		};
-
-		// VBO (Vertex Buffer Object) - Stores the actual vertex data in an OpenGL buffer.
-		// VAO (Vertex Array Object) - Stores vertex attribute configurations and their associated buffers.
-		// EBO (Element Buffer Object) - Stores indices referencing vertices, allowing us to reuse them.
-		unsigned int VAO, VBO;
-
-		glGenVertexArrays(1, &VAO); // generates a VAO Id.
-		glGenBuffers(1, &VBO); // generates a buffer Id.
-
-		glBindVertexArray(VAO); // selects the active VAO.
-
-		glBindBuffer(GL_ARRAY_BUFFER, VBO); // selects the active buffer.
-
-		/*
-		allocates buffer storage and uploads data.
-		GL_STATIC_DRAW is a usage hint. there are 3 types:
-		   GL_STATIC_DRAW	Data rarely changes
-		   GL_DYNAMIC_DRAW	Data changes frequently
-		   GL_STREAM_DRAW	Data is used only a few times after uploading
-		*/
-		glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
-
-		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), nullptr);
-
-		glEnableVertexAttribArray(0);
-
-		// Color Atrribute
-		glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
-
-		glEnableVertexAttribArray(1);
-
-		glBindVertexArray(0);
-		glBindBuffer(GL_ARRAY_BUFFER, 0);
-
-		// the render loop.
-		while (!glfwWindowShouldClose(window))
-		{
-			// Process events and input
-			glfwPollEvents();
-			processInput(window);
-
-			// Update viewport
-			int width, height;
-			glfwGetFramebufferSize(window, &width, &height);
-
-			if (width == 0 || height == 0)
-			{
-				glfwWaitEvents();
-				continue;
-			}
-
-			glViewport(0, 0, width, height);
-
-			// Clear framebuffer
-			glClearColor(0.2f, 0.3f, 0.3f, 1.0f);
-			glClear(GL_COLOR_BUFFER_BIT);
-
-			// activate shader
-			shader.use();
-
-			float time = static_cast<float>(glfwGetTime());
-
-			float brightness = std::sin(time) * 0.5f + 0.5f;
-
-			shader.setFloat("uBrightness", brightness);
-
-			// Render geometry
-			glBindVertexArray(VAO);
-			glDrawArrays(GL_TRIANGLES, 0, 3);
-
-			// Present frame
-			glfwSwapBuffers(window);
-		}
-
-		glDeleteVertexArrays(1, &VAO);
-		glDeleteBuffers(1, &VBO);
-
-	}
-
-	// Cleanup
+	// All renderer resources have left scope
 	glfwDestroyWindow(window);
 	glfwTerminate();
 
-	return 0;
+	return result;
 }

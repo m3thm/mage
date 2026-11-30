@@ -30,6 +30,11 @@ add_executable(mage
     src/main.cpp
     src/Shader.cpp
     src/Shader.h
+    src/stb_image.cpp
+)
+
+target_include_directories(mage PRIVATE
+    external/stb
 )
 
 # Link dependencies
@@ -41,4 +46,5 @@ target_link_libraries(mage PRIVATE
 
 target_compile_definitions(mage PRIVATE
     MAGE_SHADER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders"
+    MAGE_TEXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets/textures"
 )
