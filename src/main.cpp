@@ -74,12 +74,22 @@ int runRenderer(GLFWwindow* window)
 	// Flip images to match our UV convention
 	stbi_set_flip_vertically_on_load(true);
 
-	unsigned int texture = loadTexture(
+	unsigned int texture1 = loadTexture(
 		MAGE_TEXTURE_DIR "/container.jpg"
 	);
 
-	if (texture == 0)
+	if (texture1 == 0)
 	{
+		return -1;
+	}
+
+	unsigned int texture2 = loadTexture(
+		MAGE_TEXTURE_DIR "/awesomeface.png"
+	);
+
+	if (texture2 == 0)
+	{
+		glDeleteTextures(1, &texture1);
 		return -1;
 	}
 
@@ -144,7 +154,8 @@ int runRenderer(GLFWwindow* window)
 
 	// Assign sampler to texture unit 0
 	shader.use();
-	shader.setInt("uTexture", 0);
+	shader.setInt("uTexture1", 0);
+	shader.setInt("uTexture2", 0);
 
 	// Render loop
 	while (!glfwWindowShouldClose(window))
@@ -171,7 +182,11 @@ int runRenderer(GLFWwindow* window)
 
 		// Bind texture to unit 0
 		glActiveTexture(GL_TEXTURE0);
-		glBindTexture(GL_TEXTURE_2D, texture);
+		glBindTexture(GL_TEXTURE_2D, texture1);
+
+		// Bind texture to unit 1
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, texture2);
 
 		// Render indexed rectangle
 		glBindVertexArray(VAO);
@@ -186,7 +201,8 @@ int runRenderer(GLFWwindow* window)
 	glDeleteVertexArrays(1, &VAO);
 	glDeleteBuffers(1, &VBO);
 	glDeleteBuffers(1, &EBO);
-	glDeleteTextures(1, &texture);
+	glDeleteTextures(1, &texture1);
+	glDeleteTextures(1, &texture2);
 
 	return 0;
 }
