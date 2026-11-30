@@ -155,7 +155,7 @@ int runRenderer(GLFWwindow* window)
 	// Assign sampler to texture unit 0
 	shader.use();
 	shader.setInt("uTexture1", 0);
-	shader.setInt("uTexture2", 0);
+	shader.setInt("uTexture2", 1);
 
 	// Render loop
 	while (!glfwWindowShouldClose(window))
@@ -185,7 +185,7 @@ int runRenderer(GLFWwindow* window)
 		glBindTexture(GL_TEXTURE_2D, texture1);
 
 		// Bind texture to unit 1
-		glActiveTexture(GL_TEXTURE0);
+		glActiveTexture(GL_TEXTURE1);
 		glBindTexture(GL_TEXTURE_2D, texture2);
 
 		// Render indexed rectangle
