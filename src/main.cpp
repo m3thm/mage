@@ -95,12 +95,57 @@ int runRenderer(GLFWwindow* window)
 		return -1;
 	}
 
+
 	float vertices[] = {
-		// Position           // Color             // UV
-		-0.5f,-0.5f, 0.0f,    1.0f, 0.0f, 0.0f,   0.0f, 0.0f,
-		 0.5f,-0.5f, 0.0f,    0.0f, 1.0f, 0.0f,   1.0f, 0.0f,
-		 0.5f, 0.5f, 0.0f,    0.0f, 0.0f, 1.0f,   1.0f, 1.0f,
-		-0.5f, 0.5f, 0.0f,    1.0f, 1.0f, 0.0f,   0.0f, 1.0f
+		// Position             // UV
+
+		// Back face (-Z)
+		-0.5f, -0.5f, -0.5f,   0.0f, 0.0f,
+		-0.5f,  0.5f, -0.5f,   0.0f, 1.0f,
+		 0.5f,  0.5f, -0.5f,   1.0f, 1.0f,
+		 0.5f,  0.5f, -0.5f,   1.0f, 1.0f,
+		 0.5f, -0.5f, -0.5f,   1.0f, 0.0f,
+		-0.5f, -0.5f, -0.5f,   0.0f, 0.0f,
+
+		// Front face (+Z)
+		-0.5f, -0.5f,  0.5f,   0.0f, 0.0f,
+		 0.5f, -0.5f,  0.5f,   1.0f, 0.0f,
+		 0.5f,  0.5f,  0.5f,   1.0f, 1.0f,
+		 0.5f,  0.5f,  0.5f,   1.0f, 1.0f,
+		-0.5f,  0.5f,  0.5f,   0.0f, 1.0f,
+		-0.5f, -0.5f,  0.5f,   0.0f, 0.0f,
+
+		// Left face (-X)
+		-0.5f, -0.5f, -0.5f,   0.0f, 0.0f,
+		-0.5f, -0.5f,  0.5f,   1.0f, 0.0f,
+		-0.5f,  0.5f,  0.5f,   1.0f, 1.0f,
+		-0.5f,  0.5f,  0.5f,   1.0f, 1.0f,
+		-0.5f,  0.5f, -0.5f,   0.0f, 1.0f,
+		-0.5f, -0.5f, -0.5f,   0.0f, 0.0f,
+
+		// Right face (+X)
+		 0.5f, -0.5f,  0.5f,   0.0f, 0.0f,
+		 0.5f, -0.5f, -0.5f,   1.0f, 0.0f,
+		 0.5f,  0.5f, -0.5f,   1.0f, 1.0f,
+		 0.5f,  0.5f, -0.5f,   1.0f, 1.0f,
+		 0.5f,  0.5f,  0.5f,   0.0f, 1.0f,
+		 0.5f, -0.5f,  0.5f,   0.0f, 0.0f,
+
+		 // Bottom face (-Y)
+		 -0.5f, -0.5f, -0.5f,   0.0f, 0.0f,
+		  0.5f, -0.5f, -0.5f,   1.0f, 0.0f,
+		  0.5f, -0.5f,  0.5f,   1.0f, 1.0f,
+		  0.5f, -0.5f,  0.5f,   1.0f, 1.0f,
+		 -0.5f, -0.5f,  0.5f,   0.0f, 1.0f,
+		 -0.5f, -0.5f, -0.5f,   0.0f, 0.0f,
+
+		 // Top face (+Y)
+		 -0.5f,  0.5f,  0.5f,   0.0f, 0.0f,
+		  0.5f,  0.5f,  0.5f,   1.0f, 0.0f,
+		  0.5f,  0.5f, -0.5f,   1.0f, 1.0f,
+		  0.5f,  0.5f, -0.5f,   1.0f, 1.0f,
+		 -0.5f,  0.5f, -0.5f,   0.0f, 1.0f,
+		 -0.5f,  0.5f,  0.5f,   0.0f, 0.0f
 	};
 
 	unsigned int indices[] = {
@@ -108,47 +153,25 @@ int runRenderer(GLFWwindow* window)
 		2, 3, 0
 	};
 
-	unsigned int VAO, VBO, EBO;
+	unsigned int VAO, VBO;
 
 	glGenVertexArrays(1, &VAO);
 	glGenBuffers(1, &VBO);
-	glGenBuffers(1, &EBO);
 
 	glBindVertexArray(VAO);
 
 	glBindBuffer(GL_ARRAY_BUFFER, VBO);
-	glBufferData(
-		GL_ARRAY_BUFFER, sizeof(vertices),
-		vertices, GL_STATIC_DRAW
-	);
 
-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
-	glBufferData(
-		GL_ELEMENT_ARRAY_BUFFER, sizeof(indices),
-		indices, GL_STATIC_DRAW
-	);
+	glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
 
-	// Position
-	glVertexAttribPointer(
-		0, 3, GL_FLOAT, GL_FALSE,
-		8 * sizeof(float), nullptr
-	);
+	// Position attribute
+	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), nullptr);
+
 	glEnableVertexAttribArray(0);
 
-	// Color
-	glVertexAttribPointer(
-		1, 3, GL_FLOAT, GL_FALSE,
-		8 * sizeof(float),
-		(void*)(3 * sizeof(float))
-	);
-	glEnableVertexAttribArray(1);
+	// Texture coordinate attribute
+	glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)(3 * sizeof(float)));
 
-	// UV
-	glVertexAttribPointer(
-		2, 2, GL_FLOAT, GL_FALSE,
-		8 * sizeof(float),
-		(void*)(6 * sizeof(float))
-	);
 	glEnableVertexAttribArray(2);
 
 	glBindVertexArray(0);
@@ -178,14 +201,13 @@ int runRenderer(GLFWwindow* window)
 		glViewport(0, 0, width, height);
 
 		glClearColor(0.2f, 0.3f, 0.3f, 1.0f);
-		glClear(GL_COLOR_BUFFER_BIT);
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
 		shader.use();
 
-		// model matrix
 		glm::mat4 model(1.0f);
 
-		model = glm::rotate(model, glm::radians(-55.0f), glm::vec3(1.0f, 0.0f, 0.0f));
+		model = glm::rotate(model, static_cast<float>(glfwGetTime()) * glm::radians(50.0f), glm::vec3(0.5f, 1.0f, 0.0f));
 
 		// view matrix
 		glm::mat4 view(1.0f);
@@ -210,9 +232,7 @@ int runRenderer(GLFWwindow* window)
 
 		// Render indexed rectangle
 		glBindVertexArray(VAO);
-		glDrawElements(
-			GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr
-		);
+		glDrawArrays(GL_TRIANGLES, 0, 36);
 
 		glfwSwapBuffers(window);
 	}
@@ -220,7 +240,6 @@ int runRenderer(GLFWwindow* window)
 	// Release GPU resources
 	glDeleteVertexArrays(1, &VAO);
 	glDeleteBuffers(1, &VBO);
-	glDeleteBuffers(1, &EBO);
 	glDeleteTextures(1, &texture1);
 	glDeleteTextures(1, &texture2);
 
@@ -263,6 +282,9 @@ int main() {
 
 	// Enable v-sync
 	glfwSwapInterval(1);
+
+	// Enable depth testing for 3D rendering
+	glEnable(GL_DEPTH_TEST);
 	
 	int result = runRenderer(window);
 
