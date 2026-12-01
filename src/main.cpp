@@ -6,6 +6,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <iterator>
+#include <cmath>
 
 // handle keyboard input
 void processInput(GLFWwindow* window) {
@@ -218,10 +219,14 @@ int runRenderer(GLFWwindow* window)
 		// activate shader
 		shader.use();
 
-		// view matrix
-		glm::mat4 view(1.0f);
+		// view matrix, rotate camera around scene.
+		const float radius = 10.0f;
+		float time = static_cast<float>(glfwGetTime());
 
-		view = glm::translate(view, glm::vec3(0.0f, 0.0f, -3.0f));
+		float camX = std::sin(time) * radius;
+		float camZ = std::cos(time) * radius;
+
+		glm::mat4 view = glm::lookAt(glm::vec3(camX, 0.0f, camZ), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
 
 		// projection matrix with a dynamic aspect ratio. using the actual framebuffer dimensions instead of hard coding.
 		glm::mat4 projection = glm::perspective(glm::radians(45.0f), static_cast<float>(width) / static_cast<float>(height), 0.1f, 100.0f);

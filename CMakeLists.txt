@@ -27,7 +27,7 @@ find_package(OpenGL REQUIRED)
 
 # Our renderer
 add_executable(mage
-    src/main.cpp
+    src/Main.cpp
     src/Shader.cpp
     src/Shader.h
     src/stb_image.cpp
