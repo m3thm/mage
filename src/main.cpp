@@ -3,6 +3,8 @@
 #include "Shader.h"
 #include <stb_image.h>
 #include <iostream>
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 
 // handle keyboard input
 void processInput(GLFWwindow* window) {
@@ -179,6 +181,13 @@ int runRenderer(GLFWwindow* window)
 		glClear(GL_COLOR_BUFFER_BIT);
 
 		shader.use();
+
+		glm::mat4 transform(1.0f);
+
+		transform = glm::translate(transform, glm::vec3(0.5f, -0.5f, 0.0f));
+		transform = glm::rotate(transform, static_cast<float>(glfwGetTime()), glm::vec3(0.0f, 0.0f, 1.0f));
+
+		shader.setMat4("uTransform", transform);
 
 		// Bind texture to unit 0
 		glActiveTexture(GL_TEXTURE0);

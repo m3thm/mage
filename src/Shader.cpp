@@ -1,5 +1,5 @@
 #include "Shader.h"
-
+#include <glm/gtc/type_ptr.hpp>
 #include <fstream>
 #include <sstream>
 #include <iostream>
@@ -131,4 +131,6 @@ void Shader::setVec4(const std::string& name, float x, float y, float z, float w
 	glUniform4f(glGetUniformLocation(m_ID, name.c_str()), x, y, z, w);
 }
 
-
+void Shader::setMat4(const std::string& name, const glm::mat4& value) const {
+	glUniformMatrix4fv(glGetUniformLocation(m_ID, name.c_str()), 1, GL_FALSE, glm::value_ptr(value));
+}

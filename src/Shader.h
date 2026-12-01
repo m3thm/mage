@@ -2,6 +2,7 @@
 
 #include <glad/glad.h>
 #include <string>
+#include <glm/glm.hpp>
 
 class Shader
 {
@@ -28,6 +29,7 @@ public:
 	void setVec2(const std::string& name, float x, float y) const;
 	void setVec3(const std::string& name, float x, float y, float z) const;
 	void setVec4(const std::string& name, float x, float y, float z, float w) const;
+	void setMat4(const std::string& name, const glm::mat4& value) const;
 
 private:
 	unsigned int m_ID = 0;

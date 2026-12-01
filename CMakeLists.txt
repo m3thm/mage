@@ -35,6 +35,7 @@ add_executable(mage
 
 target_include_directories(mage PRIVATE
     external/stb
+    external/glm
 )
 
 # Link dependencies
