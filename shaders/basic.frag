@@ -1,6 +1,5 @@
 #version 330 core
 
-in vec3 vertexColor;
 in vec2 texCoord;
 
 out vec4 FragColor;
@@ -13,5 +12,8 @@ void main()
     vec4 color1 = texture(uTexture1, texCoord);
     vec4 color2 = texture(uTexture2, texCoord);
 
-    FragColor = vec4(mix(color1.rgb, color2.rgb, 0.2), 1.0);
+    FragColor = vec4(
+        mix(color1.rgb, color2.rgb, 0.2),
+        1.0
+    );
 }

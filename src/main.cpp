@@ -182,12 +182,23 @@ int runRenderer(GLFWwindow* window)
 
 		shader.use();
 
-		glm::mat4 transform(1.0f);
+		// model matrix
+		glm::mat4 model(1.0f);
 
-		transform = glm::translate(transform, glm::vec3(0.5f, -0.5f, 0.0f));
-		transform = glm::rotate(transform, static_cast<float>(glfwGetTime()), glm::vec3(0.0f, 0.0f, 1.0f));
+		model = glm::rotate(model, glm::radians(-55.0f), glm::vec3(1.0f, 0.0f, 0.0f));
 
-		shader.setMat4("uTransform", transform);
+		// view matrix
+		glm::mat4 view(1.0f);
+
+		view = glm::translate(view, glm::vec3(0.0f, 0.0f, -3.0f));
+
+		// projection matrix
+		glm::mat4 projection = glm::perspective(glm::radians(45.0f), static_cast<float>(width) / static_cast<float>(height), 0.1f, 100.0f);
+
+		// upload matrices
+		shader.setMat4("uModel", model);
+		shader.setMat4("uView", view);
+		shader.setMat4("uProjection", projection);
 
 		// Bind texture to unit 0
 		glActiveTexture(GL_TEXTURE0);
