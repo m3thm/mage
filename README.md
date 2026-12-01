@@ -15,6 +15,8 @@ renderer.
 - **OpenGL 3.3 Core** - Graphics API
 - **GLFW** - Window creation, context management, and input handling
 - **GLAD** - OpenGL function loading
+- **GLM** - math library for graphics programming
+- **stb_image** - image loading
 - **CMake** - Build system configuration
 - **Visual Studio 2026** - Primary development environment
 
@@ -47,8 +49,33 @@ Select the mage executable target and build/run the project.
 
 ## Project Status
 
-Early development. The initial project and dependencies
-are set up; rendering features will be implemented incrementally.
+Currently implementing the fundamentals of real-time 3D rendering according to LearnOpenGL.
+
+### Implemented Features
+
+- OpenGL 3.3 Core context initialization
+- Window management and keyboard input
+- Vertex and indexed rendering
+- Solid and wireframe rendering
+- Reusable RAII-based Shader class
+- External GLSL shader files
+- Uniform management
+- Texture loading using stb_image
+- Multi-texture sampling
+- GLM integration and matrix transformations
+- Model, view and projection matrices
+- Perspective projection
+- Depth testing
+- Multiple textured objects in 3D space
+
+### Upcoming Features
+
+- Reusable Camera class
+- First-person camera movement
+- Mouse-look and field-of-view controls
+- Lighting and materials
+- Model loading
+- Improved renderer architecture
 
 ## References
 

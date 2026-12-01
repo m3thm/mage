@@ -5,6 +5,7 @@
 #include <iostream>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <iterator>
 
 // handle keyboard input
 void processInput(GLFWwindow* window) {
@@ -148,10 +149,7 @@ int runRenderer(GLFWwindow* window)
 		 -0.5f,  0.5f,  0.5f,   0.0f, 0.0f
 	};
 
-	unsigned int indices[] = {
-		0, 1, 2,
-		2, 3, 0
-	};
+	const GLsizei vertexCount = static_cast<GLsizei>(std::size(vertices) / 5);
 
 	unsigned int VAO, VBO;
 
@@ -205,6 +203,7 @@ int runRenderer(GLFWwindow* window)
 		int width, height;
 		glfwGetFramebufferSize(window, &width, &height);
 
+		// minimized window check.
 		if (width == 0 || height == 0)
 		{
 			glfwWaitEvents();
@@ -224,7 +223,7 @@ int runRenderer(GLFWwindow* window)
 
 		view = glm::translate(view, glm::vec3(0.0f, 0.0f, -3.0f));
 
-		// projection matrix
+		// projection matrix with a dynamic aspect ratio. using the actual framebuffer dimensions instead of hard coding.
 		glm::mat4 projection = glm::perspective(glm::radians(45.0f), static_cast<float>(width) / static_cast<float>(height), 0.1f, 100.0f);
 
 		// upload matrices
@@ -243,19 +242,19 @@ int runRenderer(GLFWwindow* window)
 		glBindVertexArray(VAO);
 
 		// render all cubes
-		for (unsigned int i = 0; i < 10; ++i)
+		for (std::size_t i = 0; i < std::size(cubePositions); ++i)
 		{
 			glm::mat4 model(1.0f);
 
 			model = glm::translate(model, cubePositions[i]);
 
-			float angle = 20.0f * i;
+			float angle = 20.0f * static_cast<float>(i);
 
 			model = glm::rotate(model, glm::radians(angle), glm::vec3(1.0f, 0.3f, 0.5f));
 
 			shader.setMat4("uModel", model);
 
-			glDrawArrays(GL_TRIANGLES, 0, 36);
+			glDrawArrays(GL_TRIANGLES, 0, vertexCount);
 		}
 
 		glfwSwapBuffers(window);
