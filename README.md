@@ -49,33 +49,38 @@ Select the mage executable target and build/run the project.
 
 ## Project Status
 
-Currently implementing the fundamentals of real-time 3D rendering according to LearnOpenGL.
+The core fundamentals of real-time 3D rendering have been implemented, following the Getting Started section of LearnOpenGL.
+
+mage currently supports interactive navigation through a textured 3D scene using a reusable fly camera. The next development phase will focus on refining the renderer's architecture and introducing lighting and materials.
 
 ### Implemented Features
 
-- OpenGL 3.3 Core context initialization
-- Window management and keyboard input
-- Vertex and indexed rendering
-- Solid and wireframe rendering
-- Reusable RAII-based Shader class
-- External GLSL shader files
-- Uniform management
-- Texture loading using stb_image
-- Multi-texture sampling
-- GLM integration and matrix transformations
-- Model, view and projection matrices
-- Perspective projection
-- Depth testing
+- OpenGL context, window management, and input handling
+- Vertex and indexed rendering with solid and wireframe modes
+- RAII-based shader abstraction and uniform management
+- Texture loading, filtering, mipmaps, and multi-texture sampling
+- Matrix transformations, perspective projection, and depth testing
 - Multiple textured objects in 3D space
+- Reusable fly camera with frame-rate-independent movement, mouse-look, and zoom
+- Dynamic viewport resizing and aspect ratio correction
 
 ### Upcoming Features
 
-- Reusable Camera class
-- First-person camera movement
-- Mouse-look and field-of-view controls
-- Lighting and materials
+- Renderer architecture refinement and resource abstractions
+- Lighting, materials, and lighting maps
+- Multiple light sources
 - Model loading
-- Improved renderer architecture
+- Advanced rendering techniques
+
+### Controls
+
+| Input | Action |
+|-------|--------|
+| WASD | Move forward, left, backward, and right |
+| Mouse | Look around |
+| Scroll wheel | Adjust field of view |
+| F1 / F2 | Solid / wireframe rendering |
+| ESC | Exit application |
 
 ## References
 
@@ -83,3 +88,4 @@ Currently implementing the fundamentals of real-time 3D rendering according to L
 - [OpenGL Wiki](https://www.khronos.org/opengl/wiki/)
 - [GLFW](https://www.glfw.org/)
 - [GLAD](https://github.com/Dav1dde/glad)
+- [GLM](https://github.com/g-truc/glm)
