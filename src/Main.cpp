@@ -2,13 +2,12 @@
 #include <GLFW/glfw3.h>
 #include "Shader.h"
 #include "Camera.h"
-#include <stb_image.h>
+#include "Texture.h"
 #include <iostream>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <iterator>
 #include <algorithm>
-#include <cmath>
 
 struct CameraInput
 {
@@ -107,44 +106,6 @@ void processInput(GLFWwindow* window, Camera& camera, float deltaTime) {
 	camera.move(forward, right, deltaTime);
 }
 
-unsigned int loadTexture(const char* path) {
-	int width, height, nrChannels;
-
-	unsigned char* data = stbi_load(path, &width, &height, &nrChannels, STBI_rgb_alpha);
-
-	if (!data) {
-		std::cerr << "failed to load texture: " << path << '\n';
-		return 0;
-	}
-
-	unsigned int texture;
-
-	// generates one texture name and stores it in our texture variable.
-	// just like VAO and VBO IDs, this integer is a handle that references an OpenGL resource.
-	glGenTextures(1, &texture);
-
-	// selects the texture for operations on the GL_TEXTURE_2D target of the active texture unit.
-	// subsequent configuration and upload operations affect this bound texture.
-	glBindTexture(GL_TEXTURE_2D, texture);
-
-	// texture wrapping
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-	
-	// texture filtering
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-
-	// upload image data
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
-
-	glGenerateMipmap(GL_TEXTURE_2D);
-	stbi_image_free(data);
-	glBindTexture(GL_TEXTURE_2D, 0);
-	
-	return texture;
-}
-
 int runRenderer(GLFWwindow* window, Camera& camera)
 {
 	Shader shader(
@@ -157,28 +118,15 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 		return -1;
 	}
 
-	// Flip images to match our UV convention
-	stbi_set_flip_vertically_on_load(true);
-
-	unsigned int texture1 = loadTexture(
-		MAGE_TEXTURE_DIR "/container.jpg"
-	);
-
-	if (texture1 == 0)
-	{
+	Texture texture1(MAGE_TEXTURE_DIR "/container.jpg");
+	if (!texture1.isValid()) {
 		return -1;
 	}
 
-	unsigned int texture2 = loadTexture(
-		MAGE_TEXTURE_DIR "/awesomeface.png"
-	);
-
-	if (texture2 == 0)
-	{
-		glDeleteTextures(1, &texture1);
+	Texture texture2(MAGE_TEXTURE_DIR "/awesomeface.png");
+	if (!texture2.isValid()) {
 		return -1;
 	}
-
 
 	float vertices[] = {
 		// Position             // UV
@@ -323,13 +271,9 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 		shader.setMat4("uView", view);
 		shader.setMat4("uProjection", projection);
 
-		// Bind texture to unit 0
-		glActiveTexture(GL_TEXTURE0);
-		glBindTexture(GL_TEXTURE_2D, texture1);
-
-		// Bind texture to unit 1
-		glActiveTexture(GL_TEXTURE1);
-		glBindTexture(GL_TEXTURE_2D, texture2);
+		// bind textures
+		texture1.bind(0);
+		texture2.bind(1);
 
 		// Bind shared geometry
 		glBindVertexArray(VAO);
@@ -356,8 +300,6 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 	// Release GPU resources
 	glDeleteVertexArrays(1, &VAO);
 	glDeleteBuffers(1, &VBO);
-	glDeleteTextures(1, &texture1);
-	glDeleteTextures(1, &texture2);
 
 	return 0;
 }

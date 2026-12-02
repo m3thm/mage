@@ -33,6 +33,8 @@ add_executable(mage
     src/stb_image.cpp
     src/Camera.h
     src/Camera.cpp
+    src/Texture.h
+    src/Texture.cpp 
 )
 
 target_include_directories(mage PRIVATE
