@@ -31,6 +31,8 @@ add_executable(mage
     src/Shader.cpp
     src/Shader.h
     src/stb_image.cpp
+    src/Camera.h
+    src/Camera.cpp
 )
 
 target_include_directories(mage PRIVATE

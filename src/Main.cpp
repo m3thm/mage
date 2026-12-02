@@ -1,28 +1,110 @@
 #include <glad/glad.h> // always include glad before glfw.
 #include <GLFW/glfw3.h>
 #include "Shader.h"
+#include "Camera.h"
 #include <stb_image.h>
 #include <iostream>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <iterator>
+#include <algorithm>
 #include <cmath>
 
+struct CameraInput
+{
+	Camera camera;
+
+	bool firstMouse = true;
+
+	double lastX = 0.0;
+	double lastY = 0.0;
+};
+
+void mouseCallback(GLFWwindow* window, double xPos, double yPos) {
+	// GLFW allows us to associate our own data with a window using a void* pointer.
+	// We'll associate our CameraInput instance with the window so callbacks can access it without requiring global camera variables.
+	// The static_cast<CameraInput*>() converts the generic pointer back to its original type.
+	auto* input = static_cast<CameraInput*>(glfwGetWindowUserPointer(window));
+
+	if (!input || !glfwGetWindowAttrib(window, GLFW_FOCUSED)) {
+		return;
+	}
+
+	// initialize mouse coordinates on the first event
+	if (input->firstMouse) {
+		input->lastX = xPos;
+		input->lastY = yPos;
+		input->firstMouse = false;
+		return;
+	}
+
+	float xOffset = static_cast<float>(xPos - input->lastX);
+	// GLFW cursor Y coordinates increase downward. We want moving the mouse upward to increase the camera's pitch.
+	float yOffset = static_cast<float>(input->lastY - yPos);
+
+	input->lastX = xPos;
+	input->lastY = yPos;
+
+	input->camera.processMouseMovement(xOffset, yOffset);
+}
+
+void windowFocusCallback(GLFWwindow* window, int focused) {
+	auto* input = static_cast<CameraInput*>(glfwGetWindowUserPointer(window));
+
+	// When the window loses or regains focus, we reset our mouse reference position.
+	// This helps prevent sudden camera jumps when switching between Visual Studio and mage.
+	if (input) {
+		input->firstMouse = true;
+	}
+}
+
+void scrollCallback(GLFWwindow* window, double xOffset, double yOffset) {
+	auto* input = static_cast<CameraInput*>(glfwGetWindowUserPointer(window));
+
+	if (input && glfwGetWindowAttrib(window, GLFW_FOCUSED)) {
+		input->camera.processMouseScroll(static_cast<float>(yOffset));
+	}
+}
+
 // handle keyboard input
-void processInput(GLFWwindow* window) {
+void processInput(GLFWwindow* window, Camera& camera, float deltaTime) {
+	// ignore keyboard movement when unfocused
+	if (!glfwGetWindowAttrib(window, GLFW_FOCUSED)) {
+		return;
+	}
+
 	if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
 		glfwSetWindowShouldClose(window, true);
 	}
 
-	if (glfwGetKey(window, GLFW_KEY_F1) == GLFW_PRESS)
-	{
+	if (glfwGetKey(window, GLFW_KEY_F1) == GLFW_PRESS) {
 		glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 	}
 
-	if (glfwGetKey(window, GLFW_KEY_F2) == GLFW_PRESS)
-	{
+	if (glfwGetKey(window, GLFW_KEY_F2) == GLFW_PRESS) {
 		glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
 	}
+
+	float forward = 0.0f;
+	float right = 0.0f;
+
+	if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) {
+		forward += 1.0f;
+	}
+
+	if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) {
+		forward -= 1.0f;
+	}
+
+	if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) {
+		right -= 1.0f;
+	}
+
+	if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) {
+		right += 1.0f;
+	}
+
+	camera.move(forward, right, deltaTime);
 }
 
 unsigned int loadTexture(const char* path) {
@@ -63,7 +145,7 @@ unsigned int loadTexture(const char* path) {
 	return texture;
 }
 
-int runRenderer(GLFWwindow* window)
+int runRenderer(GLFWwindow* window, Camera& camera)
 {
 	Shader shader(
 		MAGE_SHADER_DIR "/basic.vert",
@@ -194,11 +276,12 @@ int runRenderer(GLFWwindow* window)
 		glm::vec3(-1.3f,  1.0f,  -1.5f)
 	};
 
+	double lastFrameTime = glfwGetTime();
+
 	// Render loop
 	while (!glfwWindowShouldClose(window))
 	{
 		glfwPollEvents();
-		processInput(window);
 
 		// Preserve our viewport resizing fix
 		int width, height;
@@ -208,8 +291,19 @@ int runRenderer(GLFWwindow* window)
 		if (width == 0 || height == 0)
 		{
 			glfwWaitEvents();
+			lastFrameTime = glfwGetTime();
 			continue;
 		}
+
+		// calculate elapsed time since previous frame
+		double currentFrameTime = glfwGetTime();
+		float deltaTime = static_cast<float>(currentFrameTime - lastFrameTime);
+		lastFrameTime = currentFrameTime;
+
+		// prevent excesively large movement after a stall
+		deltaTime = std::clamp(deltaTime, 0.0f, 0.1f);
+
+		processInput(window, camera, deltaTime);
 
 		glViewport(0, 0, width, height);
 
@@ -219,17 +313,11 @@ int runRenderer(GLFWwindow* window)
 		// activate shader
 		shader.use();
 
-		// view matrix, rotate camera around scene.
-		const float radius = 10.0f;
-		float time = static_cast<float>(glfwGetTime());
-
-		float camX = std::sin(time) * radius;
-		float camZ = std::cos(time) * radius;
-
-		glm::mat4 view = glm::lookAt(glm::vec3(camX, 0.0f, camZ), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-
+		// view matrix
+		glm::mat4 view = camera.getViewMatrix();
+		
 		// projection matrix with a dynamic aspect ratio. using the actual framebuffer dimensions instead of hard coding.
-		glm::mat4 projection = glm::perspective(glm::radians(45.0f), static_cast<float>(width) / static_cast<float>(height), 0.1f, 100.0f);
+		glm::mat4 projection = glm::perspective(glm::radians(camera.getFov()), static_cast<float>(width) / static_cast<float>(height), 0.1f, 100.0f);
 
 		// upload matrices
 		shader.setMat4("uView", view);
@@ -301,6 +389,8 @@ int main() {
 	// initialize GLAD.
 	if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
 		std::cerr << "failed to initialize GLAD\n";
+
+		glfwDestroyWindow(window);
 		glfwTerminate();
 		return -1;
 	}
@@ -314,7 +404,15 @@ int main() {
 	// Enable depth testing for 3D rendering
 	glEnable(GL_DEPTH_TEST);
 	
-	int result = runRenderer(window);
+	CameraInput input;
+
+	glfwSetWindowUserPointer(window, &input);
+	glfwSetCursorPosCallback(window, mouseCallback);
+	glfwSetWindowFocusCallback(window, windowFocusCallback);
+	glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+	glfwSetScrollCallback(window, scrollCallback);
+
+	int result = runRenderer(window, input.camera);
 
 	// All renderer resources have left scope
 	glfwDestroyWindow(window);
