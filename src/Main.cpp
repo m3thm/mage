@@ -47,6 +47,8 @@ void mouseCallback(GLFWwindow* window, double xPos, double yPos) {
 	input->camera.processMouseMovement(xOffset, yOffset);
 }
 
+// We don't currently use focused, but it is required by GLFW's callback signature.
+// It is possible to omit it's name to avoid  unused parameter warnings, but I will leave them be for clarity.
 void windowFocusCallback(GLFWwindow* window, int focused) {
 	auto* input = static_cast<CameraInput*>(glfwGetWindowUserPointer(window));
 
@@ -57,6 +59,8 @@ void windowFocusCallback(GLFWwindow* window, int focused) {
 	}
 }
 
+// We don't currently use xOffset, but it is required by GLFW's callback signature.
+// It is possible to omit it's name to avoid  unused parameter warnings, but I will leave them be for clarity.
 void scrollCallback(GLFWwindow* window, double xOffset, double yOffset) {
 	auto* input = static_cast<CameraInput*>(glfwGetWindowUserPointer(window));
 
@@ -206,7 +210,6 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 	glBindVertexArray(0);
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
 
-	// Assign sampler to texture unit 0
 	shader.use();
 	shader.setInt("uTexture1", 0);
 	shader.setInt("uTexture2", 1);

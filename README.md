@@ -58,7 +58,7 @@ mage currently supports interactive navigation through a textured 3D scene using
 - OpenGL context, window management, and input handling
 - Vertex and indexed rendering with solid and wireframe modes
 - RAII-based shader abstraction and uniform management
-- Texture loading, filtering, mipmaps, and multi-texture sampling
+- RAII-based texture abstraction with image loading, filtering, mipmaps, and multi-texture sampling
 - Matrix transformations, perspective projection, and depth testing
 - Multiple textured objects in 3D space
 - Reusable fly camera with frame-rate-independent movement, mouse-look, and zoom

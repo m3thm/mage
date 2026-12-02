@@ -4,7 +4,7 @@
 
 class Texture {
 public:
-	explicit Texture(const char* patch);
+	explicit Texture(const char* path);
 
 	~Texture();
 
