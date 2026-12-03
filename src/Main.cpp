@@ -233,10 +233,16 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 		lightingShader.setVec3("uLightColor", lightColor.r, lightColor.g, lightColor.b);
 		lightingShader.setVec3("uLightPos", lightPos.x, lightPos.y, lightPos.z);
 
+		glm::vec3 viewPos = camera.getPosition();
+
+		lightingShader.setVec3("uViewPos", viewPos.x, viewPos.y, viewPos.z);
+
+		// Calculate the model and normal matrices.
 		glm::mat4 model(1.0f);
 		
 		glm::mat3 normalMatrix = glm::transpose(glm::inverse(glm::mat3(model)));
 
+		// upload transformation matrices
 		lightingShader.setMat4("uModel", model);
 		lightingShader.setMat4("uView", view);
 		lightingShader.setMat4("uProjection", projection);
