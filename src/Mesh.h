@@ -5,6 +5,7 @@
 
 class Mesh {
 public:
+	// Vertex layout: position (3), normal (3), UV (2).
 	// vertices		Pointer to the CPU-side vertex data
 	// floatCount	Total number of floats in the vertex array
 	Mesh(const float* vertices, std::size_t floatCount);

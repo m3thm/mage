@@ -2,7 +2,10 @@
 #include <iostream>
 
 Mesh::Mesh(const float* vertices, std::size_t floatCount) {
-	constexpr std::size_t floatsPerVertex = 5;
+	// position (3) + normal (3) + uv (2)
+	constexpr std::size_t floatsPerVertex = 8;
+
+	constexpr GLsizei stride = floatsPerVertex * sizeof(float);
 
 	// validate the supplied vertex data
 	if (!vertices || floatCount == 0 || floatCount % floatsPerVertex != 0) {
@@ -26,12 +29,17 @@ Mesh::Mesh(const float* vertices, std::size_t floatCount) {
 	glBufferData(GL_ARRAY_BUFFER, floatCount * sizeof(float), vertices, GL_STATIC_DRAW);
 
 	// position atribute
-	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, floatsPerVertex * sizeof(float), nullptr);
+	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, nullptr);
 
 	glEnableVertexAttribArray(0);
 
+	// normal attribute
+	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(3 * sizeof(float)));
+
+	glEnableVertexAttribArray(1);
+
 	// texture coordinate attribute
-	glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, floatsPerVertex * sizeof(float), (void*)(3 * sizeof(float)));
+	glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(6 * sizeof(float)));
 
 	glEnableVertexAttribArray(2);
 
