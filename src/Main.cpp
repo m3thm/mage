@@ -2,7 +2,6 @@
 #include <GLFW/glfw3.h>
 #include "Shader.h"
 #include "Camera.h"
-#include "Texture.h"
 #include "Mesh.h"
 #include <iostream>
 #include <glm/glm.hpp>
@@ -113,25 +112,18 @@ void processInput(GLFWwindow* window, Camera& camera, float deltaTime) {
 
 int runRenderer(GLFWwindow* window, Camera& camera)
 {
-	Shader shader(
-		MAGE_SHADER_DIR "/basic.vert",
-		MAGE_SHADER_DIR "/basic.frag"
-	);
+	Shader lightingShader(MAGE_SHADER_DIR "/lighting.vert", MAGE_SHADER_DIR "/lighting.frag");
 
-	if (!shader.isValid())
-	{
+	if (!lightingShader.isValid()) {
 		return -1;
 	}
 
-	Texture texture1(MAGE_TEXTURE_DIR "/container.jpg");
-	if (!texture1.isValid()) {
+	Shader lampShader(MAGE_SHADER_DIR "/lamp.vert", MAGE_SHADER_DIR "/lamp.frag");
+
+	if (!lampShader.isValid()) {
 		return -1;
 	}
 
-	Texture texture2(MAGE_TEXTURE_DIR "/awesomeface.png");
-	if (!texture2.isValid()) {
-		return -1;
-	}
 
 	float vertices[] = {
 		// Position             // UV
@@ -191,22 +183,9 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 		return -1;
 	}
 
-	shader.use();
-	shader.setInt("uTexture1", 0);
-	shader.setInt("uTexture2", 1);
-
-	glm::vec3 cubePositions[] = {
-		glm::vec3(0.0f,  0.0f,   0.0f),
-		glm::vec3(2.0f,  5.0f, -15.0f),
-		glm::vec3(-1.5f, -2.2f,  -2.5f),
-		glm::vec3(-3.8f, -2.0f, -12.3f),
-		glm::vec3(2.4f, -0.4f,  -3.5f),
-		glm::vec3(-1.7f,  3.0f,  -7.5f),
-		glm::vec3(1.3f, -2.0f,  -2.5f),
-		glm::vec3(1.5f,  2.0f,  -2.5f),
-		glm::vec3(1.5f,  0.2f,  -1.5f),
-		glm::vec3(-1.3f,  1.0f,  -1.5f)
-	};
+	const glm::vec3 objectColor(1.0f, 0.5f, 0.31f);
+	const glm::vec3 lightColor(1.0f, 1.0f, 1.0f);
+	const glm::vec3 lightPos(1.2f, 0.8f, 0.0f);
 
 	double lastFrameTime = glfwGetTime();
 
@@ -239,41 +218,43 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 
 		glViewport(0, 0, width, height);
 
-		glClearColor(0.2f, 0.3f, 0.3f, 1.0f);
+		glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-		// activate shader
-		shader.use();
-
-		// view matrix
+		// calculate the camera matrices once per frame
 		glm::mat4 view = camera.getViewMatrix();
-		
-		// projection matrix with a dynamic aspect ratio. using the actual framebuffer dimensions instead of hard coding.
+
 		glm::mat4 projection = glm::perspective(glm::radians(camera.getFov()), static_cast<float>(width) / static_cast<float>(height), 0.1f, 100.0f);
 
-		// upload matrices
-		shader.setMat4("uView", view);
-		shader.setMat4("uProjection", projection);
+		// render the surface cube
+		lightingShader.use();
 
-		// bind textures
-		texture1.bind(0);
-		texture2.bind(1);
+		lightingShader.setVec3("uObjectColor", objectColor.r, objectColor.g, objectColor.b);
+		lightingShader.setVec3("uLightColor", lightColor.r, lightColor.g, lightColor.b);
 
-		// render all cubes
-		for (std::size_t i = 0; i < std::size(cubePositions); ++i)
-		{
-			glm::mat4 model(1.0f);
+		glm::mat4 model(1.0f);
 
-			model = glm::translate(model, cubePositions[i]);
+		lightingShader.setMat4("uModel", model);
+		lightingShader.setMat4("uView", view);
+		lightingShader.setMat4("uProjection", projection);
 
-			float angle = 20.0f * static_cast<float>(i);
+		cubeMesh.draw();
 
-			model = glm::rotate(model, glm::radians(angle), glm::vec3(1.0f, 0.3f, 0.5f));
+		// render the light source cube
+		lampShader.use();
 
-			shader.setMat4("uModel", model);
+		lampShader.setVec3("uLightColor", lightColor.r, lightColor.g, lightColor.b);
 
-			cubeMesh.draw();
-		}
+		glm::mat4 lampModel(1.0f);
+
+		lampModel = glm::translate(lampModel, lightPos);
+		lampModel = glm::scale(lampModel, glm::vec3(0.2f));
+
+		lampShader.setMat4("uModel", lampModel);
+		lampShader.setMat4("uView", view);
+		lampShader.setMat4("uProjection", projection);
+
+		cubeMesh.draw();
 
 		glfwSwapBuffers(window);
 	}
