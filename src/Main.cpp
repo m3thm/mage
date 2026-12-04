@@ -3,11 +3,14 @@
 #include "Shader.h"
 #include "Camera.h"
 #include "Mesh.h"
+#include "Material.h"
+#include "Light.h"
 #include <iostream>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <iterator>
 #include <algorithm>
+#include <cmath>
 
 struct CameraInput
 {
@@ -183,9 +186,27 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 		return -1;
 	}
 
-	const glm::vec3 objectColor(1.0f, 0.5f, 0.31f);
-	const glm::vec3 lightColor(1.0f, 1.0f, 1.0f);
-	const glm::vec3 lightPos(1.0f, 0.7f, 0.7f);
+	// Orange color material
+	const Material coral{
+		glm::vec3(1.0f, 0.5f, 0.31f),   // ambient
+		glm::vec3(1.0f, 0.5f, 0.31f),   // diffuse
+		glm::vec3(0.5f, 0.5f, 0.5f),    // specular
+		32.0f                           // shininess
+	};
+
+	const Material cyanPlastic{
+	glm::vec3(0.0f, 0.1f, 0.06f),
+	glm::vec3(0.0f, 0.50980392f, 0.50980392f),
+	glm::vec3(0.50196078f),
+	0.25f * 128.0f
+	};
+
+	const Light light{
+		glm::vec3(1.0f, 0.7f, 0.7f),    // position
+		glm::vec3(0.2f),                // ambient: low
+		glm::vec3(0.5f),                // diffuse: the light's actual colour, a bit dimmed
+		glm::vec3(1.0f)                 // specular: full strength
+	};
 
 	double lastFrameTime = glfwGetTime();
 
@@ -229,13 +250,9 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 		// render the surface cube
 		lightingShader.use();
 
-		lightingShader.setVec3("uObjectColor", objectColor.r, objectColor.g, objectColor.b);
-		lightingShader.setVec3("uLightColor", lightColor.r, lightColor.g, lightColor.b);
-		lightingShader.setVec3("uLightPos", lightPos.x, lightPos.y, lightPos.z);
-
-		glm::vec3 viewPos = camera.getPosition();
-
-		lightingShader.setVec3("uViewPos", viewPos.x, viewPos.y, viewPos.z);
+		coral.upload(lightingShader, "uMaterial");
+		light.upload(lightingShader, "uLight");
+		lightingShader.setVec3("uViewPos", camera.getPosition());
 
 		// Calculate the model and normal matrices.
 		glm::mat4 model(1.0f);
@@ -253,11 +270,26 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 		// render the light source cube
 		lampShader.use();
 
-		lampShader.setVec3("uLightColor", lightColor.r, lightColor.g, lightColor.b);
+		// animate the light source
+		float t = static_cast<float>(glfwGetTime());
+
+		glm::vec3 lightColor(
+			0.5f + 0.5f * std::sin(t * 2.0f),
+			0.5f + 0.5f * std::sin(t * 0.7f),
+			0.5f + 0.5f * std::sin(t * 1.3f)
+		);
+
+		Light animated = light;
+		animated.diffuse = lightColor * 0.5f;
+		animated.ambient = animated.diffuse * 0.2f;
+
+		animated.upload(lightingShader, "uLight");
+
+		lampShader.setVec3("uLightColor", lightColor);
 
 		glm::mat4 lampModel(1.0f);
 
-		lampModel = glm::translate(lampModel, lightPos);
+		lampModel = glm::translate(lampModel, light.position);
 		lampModel = glm::scale(lampModel, glm::vec3(0.2f));
 
 		lampShader.setMat4("uModel", lampModel);

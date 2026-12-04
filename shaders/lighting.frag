@@ -5,55 +5,49 @@ in vec3 normal;
 
 out vec4 FragColor;
 
-uniform vec3 uObjectColor;
-uniform vec3 uLightColor;
+struct Material {
+    vec3 ambient;
+    vec3 diffuse;
+    vec3 specular;
+    float shininess;
+};
 
-uniform vec3 uLightPos;
+struct Light {
+    vec3 position;
+
+    vec3 ambient;
+    vec3 diffuse;
+    vec3 specular;
+};
+
+uniform Material uMaterial;
+uniform Light uLight;
 uniform vec3 uViewPos;
 
 void main()
 {
-    // Normalize the interpolated world-space normal.
     vec3 norm = normalize(normal);
+    vec3 lightDir = normalize(uLight.position - fragPos);
 
-    // Direction from the fragment towards the light.
-    vec3 lightDir = normalize(uLightPos - fragPos);
+    // Ambient
+    vec3 ambient = uLight.ambient * uMaterial.ambient;
 
-    // Ambient lighting
-    float ambientStrength = 0.1;
-
-    vec3 ambient = ambientStrength * uLightColor;
-
-    // Diffuse lighting
+    // Diffuse
     float diff = max(dot(norm, lightDir), 0.0);
+    vec3 diffuse = uLight.diffuse * (diff * uMaterial.diffuse);
 
-    vec3 diffuse = diff * uLightColor;
-
-    // Specular lighting
-    float specularStrength = 0.5;
-    float shininess = 32.0;
-
+    // Specular
     vec3 viewDir = normalize(uViewPos - fragPos);
-
     vec3 reflectDir = reflect(-lightDir, norm);
 
     float spec = 0.0;
 
-    // Only calculate specular lighting on illuminated surfaces.
     if (diff > 0.0)
     {
-        spec = pow(
-            max(dot(viewDir, reflectDir), 0.0),
-            shininess
-        );
+        spec = pow(max(dot(viewDir, reflectDir), 0.0), uMaterial.shininess);
     }
 
-    vec3 specular =
-        specularStrength * spec * uLightColor;
+    vec3 specular = uLight.specular * (spec * uMaterial.specular);
 
-    // Combine all lighting components.
-    vec3 result =
-        (ambient + diffuse + specular) * uObjectColor;
-
-    FragColor = vec4(result, 1.0);
+    FragColor = vec4(ambient + diffuse + specular, 1.0);
 }
