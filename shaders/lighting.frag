@@ -7,13 +7,6 @@ in vec2 texCoord;   // interpolated UV from the vertex shader
 out vec4 FragColor;
 
 struct Material {
-    vec3 ambient;
-    vec3 diffuse;
-    vec3 specular;
-    float shininess;
-};
-
-struct Material {
     sampler2D diffuse;    // colour map, also used for ambient
     sampler2D specular;   // highlight-intensity map (black = matte)
     float shininess;
