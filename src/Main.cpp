@@ -186,20 +186,16 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 		return -1;
 	}
 
-	// Orange color material
-	const Material coral{
-		glm::vec3(1.0f, 0.5f, 0.31f),   // ambient
-		glm::vec3(1.0f, 0.5f, 0.31f),   // diffuse
-		glm::vec3(0.5f, 0.5f, 0.5f),    // specular
-		32.0f                           // shininess
-	};
+	// load the maps. Texture owns the GPU resource and frees it on scope exit.
+	Texture diffuseMap(MAGE_TEXTURE_DIR "/container2.png");
+	Texture specularMap(MAGE_TEXTURE_DIR "/container2_specular.png");
 
-	const Material cyanPlastic{
-	glm::vec3(0.0f, 0.1f, 0.06f),
-	glm::vec3(0.0f, 0.50980392f, 0.50980392f),
-	glm::vec3(0.50196078f),
-	0.25f * 128.0f
-	};
+	if (!diffuseMap.isValid() || !specularMap.isValid()) {
+		return -1;
+	}
+
+	// the container material references the textures above (it does not copy them)
+	const Material container{ &diffuseMap, &specularMap, 32.0f };
 
 	const Light light{
 		glm::vec3(1.0f, 0.7f, 0.7f),    // position
@@ -253,9 +249,9 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 		float t = static_cast<float>(glfwGetTime());
 
 		glm::vec3 lightColor(
-			0.5f + 0.5f * std::sin(t * 2.0f),
-			0.5f + 0.5f * std::sin(t * 0.7f),
-			0.5f + 0.5f * std::sin(t * 1.3f)
+			0.7f + 0.3f * std::sin(t * 2.0f),
+			0.7f + 0.3f * std::sin(t * 0.7f),
+			0.7f + 0.3f * std::sin(t * 1.3f)
 		);
 
 		// copy the base light, then override its colour-dependent parts
@@ -266,8 +262,8 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 		// render the surface cube
 		lightingShader.use();
 
-		coral.upload(lightingShader, "uMaterial");
-		animated.upload(lightingShader, "uLight");   // FIX: was light.upload(...)
+		container.upload(lightingShader, "uMaterial");   // binds maps and sets samplers
+		animated.upload(lightingShader, "uLight");       // animated light, not the static one
 		lightingShader.setVec3("uViewPos", camera.getPosition());
 
 		// Calculate the model and normal matrices.
