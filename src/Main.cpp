@@ -247,16 +247,32 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 
 		glm::mat4 projection = glm::perspective(glm::radians(camera.getFov()), static_cast<float>(width) / static_cast<float>(height), 0.1f, 100.0f);
 
+		// FIX: the animation block moved here from the lamp pass. It runs BEFORE
+		// any shader is activated, so the values are ready when we upload them
+		// to the lighting shader.
+		float t = static_cast<float>(glfwGetTime());
+
+		glm::vec3 lightColor(
+			0.5f + 0.5f * std::sin(t * 2.0f),
+			0.5f + 0.5f * std::sin(t * 0.7f),
+			0.5f + 0.5f * std::sin(t * 1.3f)
+		);
+
+		// copy the base light, then override its colour-dependent parts
+		Light animated = light;
+		animated.diffuse = lightColor * 0.5f;
+		animated.ambient = animated.diffuse * 0.2f;
+
 		// render the surface cube
 		lightingShader.use();
 
 		coral.upload(lightingShader, "uMaterial");
-		light.upload(lightingShader, "uLight");
+		animated.upload(lightingShader, "uLight");   // FIX: was light.upload(...)
 		lightingShader.setVec3("uViewPos", camera.getPosition());
 
 		// Calculate the model and normal matrices.
 		glm::mat4 model(1.0f);
-		
+
 		glm::mat3 normalMatrix = glm::transpose(glm::inverse(glm::mat3(model)));
 
 		// upload transformation matrices
@@ -270,21 +286,8 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 		// render the light source cube
 		lampShader.use();
 
-		// animate the light source
-		float t = static_cast<float>(glfwGetTime());
-
-		glm::vec3 lightColor(
-			0.5f + 0.5f * std::sin(t * 2.0f),
-			0.5f + 0.5f * std::sin(t * 0.7f),
-			0.5f + 0.5f * std::sin(t * 1.3f)
-		);
-
-		Light animated = light;
-		animated.diffuse = lightColor * 0.5f;
-		animated.ambient = animated.diffuse * 0.2f;
-
-		animated.upload(lightingShader, "uLight");
-
+		// FIX: the animation block and the animated.upload(lightingShader, ...)
+		// line were removed from here. lightColor is declared earlier in the loop.
 		lampShader.setVec3("uLightColor", lightColor);
 
 		glm::mat4 lampModel(1.0f);
