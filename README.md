@@ -48,31 +48,26 @@ Visual Studio using File > Open > Folder.
 Select the mage executable target and build/run the project.
 
 ## Project Status
-
-The core fundamentals of real-time 3D rendering have been implemented, following the Getting Started section of LearnOpenGL.
-
-mage currently supports interactive navigation through a textured 3D scene using a reusable fly camera. The next development phase will focus on refining the renderer's architecture and introducing lighting and materials.
-
-### Implemented Features
-
-- OpenGL context, window management, and input handling
-- Vertex and indexed rendering with solid and wireframe modes
-- RAII-based shader abstraction and uniform management
-- RAII-based texture abstraction with image loading, filtering, mipmaps, and multi-texture sampling
-- Matrix transformations, perspective projection, and depth testing
-- Multiple textured objects in 3D space
-- Reusable fly camera with frame-rate-independent movement, mouse-look, and zoom
-- Dynamic viewport resizing and aspect ratio correction
-
-### Upcoming Features
-
-- Renderer architecture refinement and resource abstractions
-- Lighting, materials, and lighting maps
-- Multiple light sources
+ 
+mage renders a lit, textured scene that you can fly through with a free camera.
+Development is currently working through the Lighting section of LearnOpenGL.
+ 
+### Implemented
+ 
+- Window, input handling, and dynamic viewport resizing
+- RAII abstractions for shaders, textures, and meshes
+- Perspective projection, depth testing, and a fly camera with mouse-look and zoom
+- Phong lighting (ambient, diffuse, specular) with a movable, animated light source
+- `Material` and `Light` types that upload to matching GLSL structs
+- Diffuse and specular lighting maps
+ 
+### Upcoming
+ 
+- Light casters (directional, point, spotlight) and multiple lights
 - Model loading
 - Advanced rendering techniques
 
-### Controls
+## Controls
 
 | Input | Action |
 |-------|--------|
@@ -86,6 +81,4 @@ mage currently supports interactive navigation through a textured 3D scene using
 
 - [LearnOpenGL](https://learnopengl.com/)
 - [OpenGL Wiki](https://www.khronos.org/opengl/wiki/)
-- [GLFW](https://www.glfw.org/)
-- [GLAD](https://github.com/Dav1dde/glad)
-- [GLM](https://github.com/g-truc/glm)
+- [GLFW](https://www.glfw.org/), [GLAD](https://github.com/Dav1dde/glad), [GLM](https://github.com/g-truc/glm)
