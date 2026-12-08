@@ -15,6 +15,7 @@ public:
 	void move(float forward, float right, float deltaTime);
 	void processMouseMovement(float xOffset, float yOffset);
 	void processMouseScroll(float yOffset);
+	glm::vec3 getFront() const;
 
 private:
 	// camera vectors

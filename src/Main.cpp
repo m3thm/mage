@@ -73,7 +73,7 @@ void scrollCallback(GLFWwindow* window, double xOffset, double yOffset) {
 }
 
 // handle keyboard input
-void processInput(GLFWwindow* window, Camera& camera, float deltaTime) {
+void processInput(GLFWwindow* window, Light& light, Camera& camera, float deltaTime) {
 	// ignore keyboard movement when unfocused
 	if (!glfwGetWindowAttrib(window, GLFW_FOCUSED)) {
 		return;
@@ -90,6 +90,23 @@ void processInput(GLFWwindow* window, Camera& camera, float deltaTime) {
 	if (glfwGetKey(window, GLFW_KEY_F2) == GLFW_PRESS) {
 		glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
 	}
+
+	// Switch light type at runtime
+	static bool lKeyWasPressed = false;
+	bool lKeyDown = (glfwGetKey(window, GLFW_KEY_L) == GLFW_PRESS);
+
+	if (lKeyDown && !lKeyWasPressed) {
+		if (light.type == LightType::Directional) {
+			light.type = LightType::Point;
+		}
+		else if (light.type == LightType::Point) {
+			light.type = LightType::Spot;
+		}
+		else {
+			light.type = LightType::Directional;
+		}
+	}
+	lKeyWasPressed = lKeyDown;
 
 	float forward = 0.0f;
 	float right = 0.0f;
@@ -197,12 +214,33 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 	// the container material references the textures above (it does not copy them)
 	const Material container{ &diffuseMap, &specularMap, 32.0f };
 
-	const Light light{
-		glm::vec3(1.0f, 0.7f, 0.7f),    // position
-		glm::vec3(0.2f),                // ambient: low
-		glm::vec3(0.5f),                // diffuse: the light's actual colour, a bit dimmed
-		glm::vec3(1.0f)                 // specular: full strength
+	const glm::vec3 cubePositions[] = {
+	{ 0.0f,  0.0f,   0.0f },
+	{ 2.0f,  0.0f,  -3.0f },
+	{ -2.0f,  0.0f,  -4.0f },
+	{ 1.5f,  1.0f,  -7.0f },
+	{ -1.5f, -1.0f,  -9.0f },
+	{ 3.0f,  0.0f, -12.0f },
+	{ -3.0f,  0.0f, -15.0f }
 	};
+
+	Light light;
+
+	light.type = LightType::Directional;
+
+	light.position = glm::vec3(1.0f, 0.7f, 0.7f);
+	light.direction = glm::vec3(-0.2f, -1.0f, -0.3f);
+
+	light.ambient = glm::vec3(0.1f);
+	light.diffuse = glm::vec3(0.8f);
+	light.specular = glm::vec3(1.0f);
+
+	light.constant = 1.0f;
+	light.linear = 0.22f;
+	light.quadratic = 0.20f;
+
+	light.innerAngle = 12.5f;
+	light.outerAngle = 17.5f;
 
 	double lastFrameTime = glfwGetTime();
 
@@ -231,7 +269,7 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 		// prevent excesively large movement after a stall
 		deltaTime = std::clamp(deltaTime, 0.0f, 0.1f);
 
-		processInput(window, camera, deltaTime);
+		processInput(window, light, camera, deltaTime);
 
 		glViewport(0, 0, width, height);
 
@@ -243,59 +281,68 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 
 		glm::mat4 projection = glm::perspective(glm::radians(camera.getFov()), static_cast<float>(width) / static_cast<float>(height), 0.1f, 100.0f);
 
-		// FIX: the animation block moved here from the lamp pass. It runs BEFORE
-		// any shader is activated, so the values are ready when we upload them
-		// to the lighting shader.
-		float t = static_cast<float>(glfwGetTime());
+		// create a per-frame copy of the configured light.
+		Light activeLight = light;
 
-		glm::vec3 lightColor(
-			0.7f + 0.3f * std::sin(t * 2.0f),
-			0.7f + 0.3f * std::sin(t * 0.7f),
-			0.7f + 0.3f * std::sin(t * 1.3f)
-		);
+		// a spotlight can behave like a camera-mounted flashlight.
+		if (activeLight.type == LightType::Spot) {
+			activeLight.position = camera.getPosition();
+			activeLight.direction = camera.getFront();
+		}
 
-		// copy the base light, then override its colour-dependent parts
-		Light animated = light;
-		animated.diffuse = lightColor * 0.5f;
-		animated.ambient = animated.diffuse * 0.2f;
-
-		// render the surface cube
+		// Render illuminated objects.
 		lightingShader.use();
 
-		container.upload(lightingShader, "uMaterial");   // binds maps and sets samplers
-		animated.upload(lightingShader, "uLight");       // animated light, not the static one
+		// Shared material and lighting properties.
+		container.upload(lightingShader, "uMaterial");
+		activeLight.upload(lightingShader, "uLight");
+
 		lightingShader.setVec3("uViewPos", camera.getPosition());
 
-		// Calculate the model and normal matrices.
-		glm::mat4 model(1.0f);
-
-		glm::mat3 normalMatrix = glm::transpose(glm::inverse(glm::mat3(model)));
-
-		// upload transformation matrices
-		lightingShader.setMat4("uModel", model);
+		// Camera matrices are shared by all objects.
 		lightingShader.setMat4("uView", view);
 		lightingShader.setMat4("uProjection", projection);
-		lightingShader.setMat3("uNormalMatrix", normalMatrix);
 
-		cubeMesh.draw();
+		// Draw each instance of the cube mesh.
+		for (std::size_t i = 0;
+			i < std::size(cubePositions);
+			++i)
+		{
+			glm::mat4 model(1.0f);
 
-		// render the light source cube
-		lampShader.use();
+			model = glm::translate(model, cubePositions[i]);
 
-		// FIX: the animation block and the animated.upload(lightingShader, ...)
-		// line were removed from here. lightColor is declared earlier in the loop.
-		lampShader.setVec3("uLightColor", lightColor);
+			float angle = 20.0f * static_cast<float>(i);
 
-		glm::mat4 lampModel(1.0f);
+			model = glm::rotate(model, glm::radians(angle), glm::vec3(1.0f, 0.3f, 0.5f));
 
-		lampModel = glm::translate(lampModel, light.position);
-		lampModel = glm::scale(lampModel, glm::vec3(0.2f));
+			glm::mat3 normalMatrix = glm::transpose(glm::inverse(glm::mat3(model)));
 
-		lampShader.setMat4("uModel", lampModel);
-		lampShader.setMat4("uView", view);
-		lampShader.setMat4("uProjection", projection);
+			lightingShader.setMat4("uModel", model);
 
-		cubeMesh.draw();
+			lightingShader.setMat3("uNormalMatrix", normalMatrix);
+
+			cubeMesh.draw();
+		}
+
+		if (activeLight.type == LightType::Point)
+		{
+			lampShader.use();
+
+			lampShader.setVec3("uLightColor", activeLight.diffuse);
+
+			glm::mat4 lampModel(1.0f);
+
+			lampModel = glm::translate(lampModel, activeLight.position);
+
+			lampModel = glm::scale(lampModel, glm::vec3(0.2f));
+
+			lampShader.setMat4("uModel", lampModel);
+			lampShader.setMat4("uView", view);
+			lampShader.setMat4("uProjection", projection);
+
+			cubeMesh.draw();
+		}
 
 		glfwSwapBuffers(window);
 	}

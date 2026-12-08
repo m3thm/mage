@@ -46,6 +46,11 @@ void Camera::processMouseScroll(float yOffset) {
 	m_Fov = std::clamp(m_Fov, 1.0f, 45.0f); 
 }
 
+glm::vec3 Camera::getFront() const
+{
+	return m_Front;
+}
+
 void Camera::updateCameraVectors() {
 	float yaw = glm::radians(m_Yaw);
 	float pitch = glm::radians(m_Pitch);
