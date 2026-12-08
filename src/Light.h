@@ -11,12 +11,12 @@ enum class LightType : int {
 };
 
 struct Light {
-	glm::vec3 position;
+	glm::vec3 position{ 0.0f };
 	glm::vec3 direction{ 0.0f, -1.0f, 0.0f };
 
-	glm::vec3 ambient;
-	glm::vec3 diffuse;
-	glm::vec3 specular;
+	glm::vec3 ambient{ 0.0f };
+	glm::vec3 diffuse{ 0.5f };
+	glm::vec3 specular{ 1.0f };
 
 	LightType type = LightType::Point;
 
@@ -45,8 +45,8 @@ struct Light {
 		shader.setFloat(name + ".linear", linear);
 		shader.setFloat(name + ".quadratic", quadratic);
 
-		shader.setFloat(name + ".cutoOff", glm::cos(glm::radians(innerAngle)));
+		shader.setFloat(name + ".cutOff", glm::cos(glm::radians(innerAngle)));
 
-		shader.setFloat(name + ".outerCutoff", glm::cos(glm::radians(outerAngle)));
+		shader.setFloat(name + ".outerCutOff", glm::cos(glm::radians(outerAngle)));
 	}
 };
