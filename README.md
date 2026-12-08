@@ -49,21 +49,27 @@ Select the mage executable target and build/run the project.
 
 ## Project Status
  
-mage renders a lit, textured scene that you can fly through with a free camera.
-Development is currently working through the Lighting section of LearnOpenGL.
+The Getting Started and Lighting sections of LearnOpenGL are complete. MAGE currently renders a scene of textured cubes 
+illuminated by a directional light, four coloured point lights, and a toggleable camera-mounted spotlight.
+
+![a screenshot of mage's current viewport](git-content/mage-screenshot.png)
  
 ### Implemented
  
-- Window, input handling, and dynamic viewport resizing
-- RAII abstractions for shaders, textures, and meshes
-- Perspective projection, depth testing, and a fly camera with mouse-look and zoom
-- Phong lighting (ambient, diffuse, specular) with a movable, animated light source
-- `Material` and `Light` types that upload to matching GLSL structs
-- Diffuse and specular lighting maps
+- OpenGL 3.3 Core context, window management, depth testing, and dynamic viewport resizing
+- Free-fly camera with mouse-look, field-of-view adjustment, and frame-rate-independent movement
+- RAII-based shader, texture, and mesh abstractions with non-copyable GPU resource ownership
+- Shader uniform location caching and debug warnings for missing or inactive uniforms
+- World-space Phong lighting with ambient, diffuse, and specular components
+- Materials with diffuse and specular texture maps and configurable shininess
+- Directional, point, and spot lights with distance attenuation and smooth spotlight falloff where applicable
+- Multiple-light forward rendering with a configurable active light count (up to eight lights in the current shader)
+- Camera-mounted flashlight and coloured point-light markers
+- Reusable primitive geometry and shared meshes drawn with independent model and normal matrices
+- Debug assertions for material and light parameters
  
 ### Upcoming
- 
-- Light casters (directional, point, spotlight) and multiple lights
+
 - Model loading
 - Advanced rendering techniques
 
@@ -71,14 +77,17 @@ Development is currently working through the Lighting section of LearnOpenGL.
 
 | Input | Action |
 |-------|--------|
-| WASD | Move forward, left, backward, and right |
+| W / A / S / D | Move forward / left / backward / right |
 | Mouse | Look around |
 | Scroll wheel | Adjust field of view |
-| F1 / F2 | Solid / wireframe rendering |
-| ESC | Exit application |
+| L | Toggle flashlight |
+| F1 | Solid rendering |
+| F2 | Wireframe rendering |
+| Esc | Exit application |
 
 ## References
 
 - [LearnOpenGL](https://learnopengl.com/)
 - [OpenGL Wiki](https://www.khronos.org/opengl/wiki/)
 - [GLFW](https://www.glfw.org/), [GLAD](https://github.com/Dav1dde/glad), [GLM](https://github.com/g-truc/glm)
+- [stb](https://github.com/nothings/stb)
