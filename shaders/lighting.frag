@@ -34,92 +34,77 @@ struct Light {
     float outerCutOff;
 };
 
+const int MAX_LIGHTS = 8;
+
 uniform Material uMaterial;
-uniform Light uLight;
+uniform Light uLights[MAX_LIGHTS];
+uniform int uLightCount;
 uniform vec3 uViewPos;
 
 
 // Calculate distance-based light falloff.
-float calculateAttenuation(float d)
+float calculateAttenuation(Light light, float d)
 {
     return 1.0 / (
-        uLight.constant +
-        uLight.linear * d +
-        uLight.quadratic * d * d
+        light.constant +
+        light.linear * d +
+        light.quadratic * d * d
     );
 }
 
 
 // Calculate angular spotlight falloff.
-float calculateSpotIntensity(vec3 lightDir)
+float calculateSpotIntensity(Light light, vec3 lightDir)
 {
     float theta = dot(
         lightDir,
-        normalize(-uLight.direction)
+        normalize(-light.direction)
     );
 
     float epsilon =
-        uLight.cutOff - uLight.outerCutOff;
+        light.cutOff - light.outerCutOff;
 
     return clamp(
-        (theta - uLight.outerCutOff) / epsilon,
+        (theta - light.outerCutOff) / epsilon,
         0.0,
         1.0
     );
 }
 
-
-void main()
+vec3 calculateLight(Light light, vec3 norm, vec3 viewDir, vec3 diffuseColor, vec3 specularColor)
 {
-    vec3 norm = normalize(normal);
-
-    vec3 viewDir = normalize(uViewPos - fragPos);
-
-    // Sample our material maps once.
-    vec3 diffuseColor =
-        vec3(texture(uMaterial.diffuse, texCoord));
-
-    vec3 specularColor =
-        vec3(texture(uMaterial.specular, texCoord));
-
-
-    // Determine how light reaches the fragment.
     vec3 lightDir;
 
     float attenuation = 1.0;
     float intensity = 1.0;
 
-    if (uLight.type == LIGHT_DIRECTIONAL)
+    // Determine how this light reaches the fragment.
+    if (light.type == LIGHT_DIRECTIONAL)
     {
-        lightDir = normalize(-uLight.direction);
+        lightDir = normalize(-light.direction);
     }
     else
     {
-        vec3 toLight = uLight.position - fragPos;
+        vec3 toLight = light.position - fragPos;
         float d = length(toLight);
 
-        // Avoid dividing by zero at the light position.
         lightDir = toLight / max(d, 0.0001);
 
-        attenuation = calculateAttenuation(d);
+        attenuation = calculateAttenuation(light, d);
 
-        if (uLight.type == LIGHT_SPOT)
+        if (light.type == LIGHT_SPOT)
         {
-            intensity = calculateSpotIntensity(lightDir);
+            intensity = calculateSpotIntensity(light, lightDir);
         }
     }
 
-
     // Ambient
-    vec3 ambient = uLight.ambient * diffuseColor;
-
+    vec3 ambient = light.ambient * diffuseColor;
 
     // Diffuse
     float diff = max(dot(norm, lightDir), 0.0);
 
-    vec3 diffuse =
-        uLight.diffuse * diff * diffuseColor;
-
+    vec3 diffuse = light.diffuse * diff * diffuseColor;
 
     // Specular
     vec3 reflectDir = reflect(-lightDir, norm);
@@ -128,23 +113,39 @@ void main()
 
     if (diff > 0.0)
     {
-        spec = pow(
-            max(dot(viewDir, reflectDir), 0.0),
-            uMaterial.shininess
-        );
+        spec = pow(max(dot(viewDir, reflectDir), 0.0), uMaterial.shininess);
     }
 
-    vec3 specular =
-        uLight.specular * spec * specularColor;
+    vec3 specular = light.specular * spec * specularColor;
 
-
-    // Angular falloff applies to direct illumination.
+    // Apply angular and distance attenuation.
     diffuse *= intensity;
     specular *= intensity;
 
-    // Distance falloff applies to the entire light.
-    vec3 result =
-        (ambient + diffuse + specular) * attenuation;
+    return (ambient + diffuse + specular) * attenuation;
+}
+
+void main()
+{
+    vec3 norm = normalize(normal);
+
+    vec3 viewDir = normalize(uViewPos - fragPos);
+
+    // Sample each material map once per fragment.
+    vec3 diffuseColor = vec3(texture(uMaterial.diffuse, texCoord));
+
+    vec3 specularColor = vec3(texture(uMaterial.specular, texCoord));
+
+    // Start with no illumination.
+    vec3 result = vec3(0.0);
+
+    // Accumulate each light's contribution.
+    int count = clamp(uLightCount, 0, MAX_LIGHTS);
+
+    for (int i = 0; i < count; ++i)
+    {
+        result += calculateLight(uLights[i], norm, viewDir, diffuseColor, specularColor);
+    }
 
     FragColor = vec4(result, 1.0);
 }

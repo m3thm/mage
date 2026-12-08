@@ -11,6 +11,8 @@
 #include <iterator>
 #include <algorithm>
 #include <cmath>
+#include <array>
+#include <string>
 
 struct CameraInput
 {
@@ -73,7 +75,8 @@ void scrollCallback(GLFWwindow* window, double xOffset, double yOffset) {
 }
 
 // handle keyboard input
-void processInput(GLFWwindow* window, Light& light, Camera& camera, float deltaTime) {
+void processInput(GLFWwindow* window, bool& flashlightEnabled, Camera& camera, float deltaTime
+) {
 	// ignore keyboard movement when unfocused
 	if (!glfwGetWindowAttrib(window, GLFW_FOCUSED)) {
 		return;
@@ -91,21 +94,17 @@ void processInput(GLFWwindow* window, Light& light, Camera& camera, float deltaT
 		glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
 	}
 
-	// Switch light type at runtime
+	// Toggle the flashlight on a new key press.
 	static bool lKeyWasPressed = false;
-	bool lKeyDown = (glfwGetKey(window, GLFW_KEY_L) == GLFW_PRESS);
 
-	if (lKeyDown && !lKeyWasPressed) {
-		if (light.type == LightType::Directional) {
-			light.type = LightType::Point;
-		}
-		else if (light.type == LightType::Point) {
-			light.type = LightType::Spot;
-		}
-		else {
-			light.type = LightType::Directional;
-		}
+	bool lKeyDown =
+		glfwGetKey(window, GLFW_KEY_L) == GLFW_PRESS;
+
+	if (lKeyDown && !lKeyWasPressed)
+	{
+		flashlightEnabled = !flashlightEnabled;
 	}
+
 	lKeyWasPressed = lKeyDown;
 
 	float forward = 0.0f;
@@ -224,23 +223,67 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 	{ -3.0f,  0.0f, -15.0f }
 	};
 
-	Light light;
+	// Must match MAX_LIGHTS in lighting.frag.
+	constexpr std::size_t maxLights = 8;
 
-	light.type = LightType::Directional;
+	std::array<Light, 6> lights{};
 
-	light.position = glm::vec3(1.0f, 0.7f, 0.7f);
-	light.direction = glm::vec3(-0.2f, -1.0f, -0.3f);
+	static_assert(lights.size() <= maxLights, "Too many lights for the lighting shader");
 
-	light.ambient = glm::vec3(0.1f);
-	light.diffuse = glm::vec3(0.8f);
-	light.specular = glm::vec3(1.0f);
+	Light& sun = lights[0];
 
-	light.constant = 1.0f;
-	light.linear = 0.22f;
-	light.quadratic = 0.20f;
+	sun.type = LightType::Directional;
+	sun.direction = glm::vec3(-0.2f, -1.0f, -0.3f);
+	sun.ambient = glm::vec3(0.08f);
+	sun.diffuse = glm::vec3(0.3f);
+	sun.specular = glm::vec3(0.2f);
 
-	light.innerAngle = 12.5f;
-	light.outerAngle = 17.5f;
+	const glm::vec3 pointPositions[] = {
+		{ 1.0f,  0.7f,   0.7f },
+		{ -2.5f,  1.0f,  -2.5f },
+		{ 2.5f,  1.5f,  -8.0f },
+		{ -2.0f,  0.5f, -12.0f }
+	};
+
+	const glm::vec3 pointColors[] = {
+		{ 1.0f, 0.2f, 0.2f },  // Red
+		{ 0.2f, 0.4f, 1.0f },  // Blue
+		{ 0.2f, 1.0f, 0.4f },  // Green
+		{ 1.0f, 0.6f, 0.2f }   // Orange
+	};
+
+	for (std::size_t i = 0; i < std::size(pointPositions); ++i)
+	{
+		Light& point = lights[i + 1];
+
+		point.type = LightType::Point;
+		point.position = pointPositions[i];
+
+		point.ambient = pointColors[i] * 0.01f;
+		point.diffuse = pointColors[i] * 0.8f;
+		point.specular = pointColors[i];
+
+		point.constant = 1.0f;
+		point.linear = 0.09f;
+		point.quadratic = 0.032f;
+	}
+
+	Light& flashlight = lights.back();
+
+	flashlight.type = LightType::Spot;
+
+	flashlight.ambient = glm::vec3(0.0f);
+	flashlight.diffuse = glm::vec3(1.0f);
+	flashlight.specular = glm::vec3(1.0f);
+
+	flashlight.constant = 1.0f;
+	flashlight.linear = 0.09f;
+	flashlight.quadratic = 0.032f;
+
+	flashlight.innerAngle = 12.5f;
+	flashlight.outerAngle = 17.5f;
+
+	bool flashlightEnabled = true;
 
 	double lastFrameTime = glfwGetTime();
 
@@ -269,7 +312,7 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 		// prevent excesively large movement after a stall
 		deltaTime = std::clamp(deltaTime, 0.0f, 0.1f);
 
-		processInput(window, light, camera, deltaTime);
+		processInput(window, flashlightEnabled, camera, deltaTime);
 
 		glViewport(0, 0, width, height);
 
@@ -281,21 +324,27 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 
 		glm::mat4 projection = glm::perspective(glm::radians(camera.getFov()), static_cast<float>(width) / static_cast<float>(height), 0.1f, 100.0f);
 
-		// create a per-frame copy of the configured light.
-		Light activeLight = light;
+		// Update the camera-mounted flashlight.
+		flashlight.position = camera.getPosition();
+		flashlight.direction = camera.getFront();
 
-		// a spotlight can behave like a camera-mounted flashlight.
-		if (activeLight.type == LightType::Spot) {
-			activeLight.position = camera.getPosition();
-			activeLight.direction = camera.getFront();
-		}
+		// The flashlight is the last element in our array.
+		// Exclude it from the active count when switched off.
+		const std::size_t activeLightCount = lights.size() - (flashlightEnabled ? 0 : 1);
 
-		// Render illuminated objects.
 		lightingShader.use();
 
-		// Shared material and lighting properties.
+		// Upload shared material properties.
 		container.upload(lightingShader, "uMaterial");
-		activeLight.upload(lightingShader, "uLight");
+
+		// Tell the shader how many lights to evaluate.
+		lightingShader.setInt("uLightCount", static_cast<int>(activeLightCount));
+
+		// Upload every active light.
+		for (std::size_t i = 0; i < activeLightCount; ++i)
+		{
+			lights[i].upload(lightingShader, "uLights[" + std::to_string(i) + "]");
+		}
 
 		lightingShader.setVec3("uViewPos", camera.getPosition());
 
@@ -325,22 +374,28 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 			cubeMesh.draw();
 		}
 
-		if (activeLight.type == LightType::Point)
+		// Render visual markers for the point lights.
+		lampShader.use();
+
+		// These matrices are shared by all lamp instances.
+		lampShader.setMat4("uView", view);
+		lampShader.setMat4("uProjection", projection);
+
+		for (std::size_t i = 0; i < activeLightCount; ++i)
 		{
-			lampShader.use();
+			const Light& light = lights[i];
 
-			lampShader.setVec3("uLightColor", activeLight.diffuse);
+			// Only point lights need visible lamp markers.
+			if (light.type != LightType::Point)
+			{
+				continue;
+			}
 
+			lampShader.setVec3("uLightColor", light.diffuse);
 			glm::mat4 lampModel(1.0f);
-
-			lampModel = glm::translate(lampModel, activeLight.position);
-
+			lampModel = glm::translate(lampModel, light.position);
 			lampModel = glm::scale(lampModel, glm::vec3(0.2f));
-
 			lampShader.setMat4("uModel", lampModel);
-			lampShader.setMat4("uView", view);
-			lampShader.setMat4("uProjection", projection);
-
 			cubeMesh.draw();
 		}
 
