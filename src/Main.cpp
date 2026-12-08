@@ -5,6 +5,7 @@
 #include "Mesh.h"
 #include "Material.h"
 #include "Light.h"
+#include "Geometry.h"
 #include <iostream>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -143,60 +144,7 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 		return -1;
 	}
 
-
-	float vertices[] = {
-		// Position              // Normal             // UV
-
-		// Back face (-Z)
-		-0.5f, -0.5f, -0.5f,    0.0f, 0.0f,-1.0f,   0.0f, 0.0f,
-		-0.5f,  0.5f, -0.5f,    0.0f, 0.0f,-1.0f,   0.0f, 1.0f,
-		 0.5f,  0.5f, -0.5f,    0.0f, 0.0f,-1.0f,   1.0f, 1.0f,
-		 0.5f,  0.5f, -0.5f,    0.0f, 0.0f,-1.0f,   1.0f, 1.0f,
-		 0.5f, -0.5f, -0.5f,    0.0f, 0.0f,-1.0f,   1.0f, 0.0f,
-		-0.5f, -0.5f, -0.5f,    0.0f, 0.0f,-1.0f,   0.0f, 0.0f,
-
-		// Front face (+Z)
-		-0.5f, -0.5f,  0.5f,    0.0f, 0.0f, 1.0f,   0.0f, 0.0f,
-		 0.5f, -0.5f,  0.5f,    0.0f, 0.0f, 1.0f,   1.0f, 0.0f,
-		 0.5f,  0.5f,  0.5f,    0.0f, 0.0f, 1.0f,   1.0f, 1.0f,
-		 0.5f,  0.5f,  0.5f,    0.0f, 0.0f, 1.0f,   1.0f, 1.0f,
-		-0.5f,  0.5f,  0.5f,    0.0f, 0.0f, 1.0f,   0.0f, 1.0f,
-		-0.5f, -0.5f,  0.5f,    0.0f, 0.0f, 1.0f,   0.0f, 0.0f,
-
-		// Left face (-X)
-		-0.5f, -0.5f, -0.5f,   -1.0f, 0.0f, 0.0f,   0.0f, 0.0f,
-		-0.5f, -0.5f,  0.5f,   -1.0f, 0.0f, 0.0f,   1.0f, 0.0f,
-		-0.5f,  0.5f,  0.5f,   -1.0f, 0.0f, 0.0f,   1.0f, 1.0f,
-		-0.5f,  0.5f,  0.5f,   -1.0f, 0.0f, 0.0f,   1.0f, 1.0f,
-		-0.5f,  0.5f, -0.5f,   -1.0f, 0.0f, 0.0f,   0.0f, 1.0f,
-		-0.5f, -0.5f, -0.5f,   -1.0f, 0.0f, 0.0f,   0.0f, 0.0f,
-
-		// Right face (+X)
-		 0.5f, -0.5f,  0.5f,    1.0f, 0.0f, 0.0f,   0.0f, 0.0f,
-		 0.5f, -0.5f, -0.5f,    1.0f, 0.0f, 0.0f,   1.0f, 0.0f,
-		 0.5f,  0.5f, -0.5f,    1.0f, 0.0f, 0.0f,   1.0f, 1.0f,
-		 0.5f,  0.5f, -0.5f,    1.0f, 0.0f, 0.0f,   1.0f, 1.0f,
-		 0.5f,  0.5f,  0.5f,    1.0f, 0.0f, 0.0f,   0.0f, 1.0f,
-		 0.5f, -0.5f,  0.5f,    1.0f, 0.0f, 0.0f,   0.0f, 0.0f,
-
-		 // Bottom face (-Y)
-		 -0.5f, -0.5f, -0.5f,    0.0f,-1.0f, 0.0f,   0.0f, 0.0f,
-		  0.5f, -0.5f, -0.5f,    0.0f,-1.0f, 0.0f,   1.0f, 0.0f,
-		  0.5f, -0.5f,  0.5f,    0.0f,-1.0f, 0.0f,   1.0f, 1.0f,
-		  0.5f, -0.5f,  0.5f,    0.0f,-1.0f, 0.0f,   1.0f, 1.0f,
-		 -0.5f, -0.5f,  0.5f,    0.0f,-1.0f, 0.0f,   0.0f, 1.0f,
-		 -0.5f, -0.5f, -0.5f,    0.0f,-1.0f, 0.0f,   0.0f, 0.0f,
-
-		 // Top face (+Y)
-		 -0.5f,  0.5f,  0.5f,    0.0f, 1.0f, 0.0f,   0.0f, 0.0f,
-		  0.5f,  0.5f,  0.5f,    0.0f, 1.0f, 0.0f,   1.0f, 0.0f,
-		  0.5f,  0.5f, -0.5f,    0.0f, 1.0f, 0.0f,   1.0f, 1.0f,
-		  0.5f,  0.5f, -0.5f,    0.0f, 1.0f, 0.0f,   1.0f, 1.0f,
-		 -0.5f,  0.5f, -0.5f,    0.0f, 1.0f, 0.0f,   0.0f, 1.0f,
-		 -0.5f,  0.5f,  0.5f,    0.0f, 1.0f, 0.0f,   0.0f, 0.0f
-	};
-
-	Mesh cubeMesh(vertices, std::size(vertices));
+	Mesh cubeMesh(Geometry::cubeVertices, std::size(Geometry::cubeVertices));
 
 	if (!cubeMesh.isValid()) {
 		return -1;

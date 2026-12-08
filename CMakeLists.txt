@@ -39,6 +39,7 @@ add_executable(mage
     src/Mesh.cpp 
     src/Light.h 
     src/Material.h 
+    src/Geometry.h 
 )
 
 target_include_directories(mage PRIVATE
