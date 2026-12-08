@@ -3,6 +3,7 @@
 #include <glad/glad.h>
 #include <string>
 #include <glm/glm.hpp>
+#include <unordered_map>
 
 class Shader
 {
@@ -39,4 +40,8 @@ private:
 	static std::string readFile(const char* path);
 
 	static unsigned int compileShader(unsigned int type, const char* source);
+
+	mutable std::unordered_map<std::string, GLint> m_UniformLocationCache;
+	
+	GLint getUniformLocation(const std::string& name) const;
 };

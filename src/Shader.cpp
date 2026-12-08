@@ -42,6 +42,28 @@ unsigned int Shader::compileShader(unsigned int type, const char* source)
 	return shader;
 }
 
+GLint Shader::getUniformLocation(const std::string& name) const
+{
+	const auto it = m_UniformLocationCache.find(name);
+
+	if (it != m_UniformLocationCache.end()) {
+		return it->second;
+	}
+
+	const GLint location = glGetUniformLocation(m_ID, name.c_str());
+
+	// Cache the result, even if the location is -1.
+	m_UniformLocationCache.emplace(name, location);
+
+#ifndef NDEBUG
+	if (location == -1) {
+		std::cerr << "Warning: uniform '" << name << "' not found or inactive in program " << m_ID << '\n';
+	}
+#endif
+
+	return location;
+}
+
 Shader::Shader(const char* vertexPath, const char* fragmentPath) {
 	// read shader source files
 	std::string vertexCode = readFile(vertexPath);
@@ -108,37 +130,37 @@ unsigned int Shader::getID() const {
 }
 
 void Shader::setBool(const std::string& name, bool value) const {
-	glUniform1i(glGetUniformLocation(m_ID, name.c_str()), static_cast<int>(value));
+	glUniform1i(getUniformLocation(name), static_cast<int>(value));
 }
 
 void Shader::setInt(const std::string& name, int value) const {
-	glUniform1i(glGetUniformLocation(m_ID, name.c_str()), value);
+	glUniform1i(getUniformLocation(name), value);
 }
 
 void Shader::setFloat(const std::string& name, float value) const {
-	glUniform1f(glGetUniformLocation(m_ID, name.c_str()), value);
+	glUniform1f(getUniformLocation(name), value);
 }
 
 void Shader::setVec2(const std::string& name, float x, float y) const {
-	glUniform2f(glGetUniformLocation(m_ID, name.c_str()), x, y);
+	glUniform2f(getUniformLocation(name), x, y);
 }
 
 void Shader::setVec3(const std::string& name, float x, float y, float z) const {
-	glUniform3f(glGetUniformLocation(m_ID, name.c_str()), x, y, z);
+	glUniform3f(getUniformLocation(name), x, y, z);
 }
 
 void Shader::setVec3(const std::string& name, const glm::vec3& value) const {
-	glUniform3fv(glGetUniformLocation(m_ID, name.c_str()), 1, glm::value_ptr(value));
+	glUniform3fv(getUniformLocation(name), 1, glm::value_ptr(value));
 }
 
 void Shader::setVec4(const std::string& name, float x, float y, float z, float w) const {
-	glUniform4f(glGetUniformLocation(m_ID, name.c_str()), x, y, z, w);
+	glUniform4f(getUniformLocation(name), x, y, z, w);
 }
 
 void Shader::setMat3(const std::string& name, const glm::mat3& value) const {
-	glUniformMatrix3fv(glGetUniformLocation(m_ID, name.c_str()), 1, GL_FALSE, glm::value_ptr(value));
+	glUniformMatrix3fv(getUniformLocation(name), 1, GL_FALSE, glm::value_ptr(value));
 }
 
 void Shader::setMat4(const std::string& name, const glm::mat4& value) const {
-	glUniformMatrix4fv(glGetUniformLocation(m_ID, name.c_str()), 1, GL_FALSE, glm::value_ptr(value));
+	glUniformMatrix4fv(getUniformLocation(name), 1, GL_FALSE, glm::value_ptr(value));
 }
