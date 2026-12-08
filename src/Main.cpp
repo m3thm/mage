@@ -251,6 +251,9 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 		{ 1.0f, 0.6f, 0.2f }   // Orange
 	};
 
+	static_assert(std::size(pointPositions) == std::size(pointColors), "Point light position and colour counts must match");
+	static_assert(std::size(pointPositions) + 2 == lights.size(), "Light array must fit point lights, sun and flashlight");
+
 	for (std::size_t i = 0; i < std::size(pointPositions); ++i)
 	{
 		Light& point = lights[i + 1];
@@ -290,6 +293,10 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 	while (!glfwWindowShouldClose(window))
 	{
 		glfwPollEvents();
+
+		if (glfwWindowShouldClose(window)) {
+			break;
+		}
 
 		// Preserve our viewport resizing fix
 		int width, height;
