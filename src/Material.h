@@ -2,24 +2,32 @@
 
 #include "Texture.h"
 #include "Shader.h"
-#include <glm/glm.hpp>
 #include <string>
+#include <cassert>
+#include <cmath>
 
-struct Material {
-	// non-owning pointers: the Texture objects must outlive the Material
-	const Texture* diffuse = nullptr;   // colour map (also drives ambient)
-	const Texture* specular = nullptr;  // highlight-intensity map
-	float shininess = 32.0f;
+class Material {
+public:
+    Material(const Texture& diffuse, const Texture& specular, float shininess = 32.0f) : m_Diffuse(&diffuse), m_Specular(&specular), m_Shininess(shininess)
+    {
+        assert(diffuse.isValid());
+        assert(specular.isValid());
+        assert(std::isfinite(shininess) && shininess > 0.0f);
+    }
 
-	// binds the maps to texture units 0 and 1, then points the shader's
-	// sampler uniforms at those units. shader must already be in use.
-	void upload(const Shader& shader, const std::string& name) const {
-		// a sampler uniform holds a texture UNIT number, not a texture ID
-		diffuse->bind(0);
-		specular->bind(1);
+    void upload(const Shader& shader, const std::string& name) const {
+        m_Diffuse->bind(0);
+        m_Specular->bind(1);
 
-		shader.setInt(name + ".diffuse", 0);
-		shader.setInt(name + ".specular", 1);
-		shader.setFloat(name + ".shininess", shininess);
-	}
+        shader.setInt(name + ".diffuse", 0);
+        shader.setInt(name + ".specular", 1);
+        shader.setFloat(name + ".shininess", m_Shininess);
+    }
+
+private:
+    // Non-owning texture references.
+    const Texture* m_Diffuse;
+    const Texture* m_Specular;
+
+    float m_Shininess;
 };

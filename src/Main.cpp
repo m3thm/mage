@@ -210,8 +210,7 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 		return -1;
 	}
 
-	// the container material references the textures above (it does not copy them)
-	const Material container{ &diffuseMap, &specularMap, 32.0f };
+	const Material container{ diffuseMap, specularMap, 32.0f };
 
 	const glm::vec3 cubePositions[] = {
 	{ 0.0f,  0.0f,   0.0f },
