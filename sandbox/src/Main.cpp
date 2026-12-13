@@ -8,6 +8,7 @@
 #include <mage/core/Geometry.h>
 #include <mage/core/Log.h>
 #include <mage/gfx/DebugOutput.h>
+#include <mage/core/Window.h>
 #include <iostream>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -143,7 +144,7 @@ void processInput(GLFWwindow* window, bool& flashlightEnabled, Camera& camera, f
 	camera.move(forward, right, deltaTime);
 }
 
-int runRenderer(GLFWwindow* window, Camera& camera)
+int runRenderer(mage::Window& window, Camera& camera)
 {
 	Shader lightingShader(MAGE_SHADER_DIR "/lighting.vert", MAGE_SHADER_DIR "/lighting.frag");
 
@@ -251,22 +252,24 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 	double lastFrameTime = glfwGetTime();
 
 	// Render loop
-	while (!glfwWindowShouldClose(window))
+	while (!window.shouldClose())
 	{
-		glfwPollEvents();
+		window.pollEvents();
 
-		if (glfwWindowShouldClose(window)) {
+		if (window.shouldClose()) {
 			break;
 		}
 
 		// Preserve our viewport resizing fix
-		int width, height;
-		glfwGetFramebufferSize(window, &width, &height);
+		const auto size = window.getFramebufferSize();
+
+		const int width = size.width;
+		const int height = size.height;
 
 		// minimized window check.
-		if (width == 0 || height == 0)
-		{
-			glfwWaitEvents();
+		if (window.isIconified() || width == 0 || height == 0) {
+
+			window.waitEvents();
 			lastFrameTime = glfwGetTime();
 			continue;
 		}
@@ -279,7 +282,7 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 		// prevent excesively large movement after a stall
 		deltaTime = std::clamp(deltaTime, 0.0f, 0.1f);
 
-		processInput(window, flashlightEnabled, camera, deltaTime);
+		processInput(window.getNativeHandle(), flashlightEnabled, camera, deltaTime);
 
 		glViewport(0, 0, width, height);
 
@@ -366,46 +369,31 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 			cubeMesh.draw();
 		}
 
-		glfwSwapBuffers(window);
+		window.swapBuffers();
 	}
 
 	return 0;
 }
 
 int main() {
-	// initialize GLFW and request an OpenGL 3.3 core context.
-	if (!glfwInit()) {
-		mage::Log::error("Failed to initialize GLFW");
+	mage::WindowDesc desc;
+
+	desc.width = 800;
+	desc.height = 600;
+	desc.title = "mage";
+	desc.vsync = true;
+
+	mage::Window window(desc);
+
+	if (!window.isValid()) {
 		return -1;
 	}
 
-	glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-	glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-
-	glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-
-#ifndef NDEBUG
-	glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
-#endif
-
-	// create a window, with a resolution of 800 x 600.
-	GLFWwindow* window = glfwCreateWindow(800, 600, "mage", nullptr, nullptr);
-
-	if (!window) {
-		mage::Log::error("failed to create a window\n");
-		glfwTerminate();
-		return -1;
-	}
-
-	// selects the window's opengl context for the current thread.
-	glfwMakeContextCurrent(window);
+	GLFWwindow* nativeWindow = window.getNativeHandle();
 
 	// initialize GLAD.
 	if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
 		mage::Log::error("failed to initialize GLAD\n");
-
-		glfwDestroyWindow(window);
-		glfwTerminate();
 		return -1;
 	}
 
@@ -416,25 +404,17 @@ int main() {
 	// Print OpenGL version
 	mage::Log::info("OpenGL version: ", glGetString(GL_VERSION));
 
-	// Enable v-sync
-	glfwSwapInterval(1);
-
 	// Enable depth testing for 3D rendering
 	glEnable(GL_DEPTH_TEST);
 	
 	CameraInput input;
 
-	glfwSetWindowUserPointer(window, &input);
-	glfwSetCursorPosCallback(window, mouseCallback);
-	glfwSetWindowFocusCallback(window, windowFocusCallback);
-	glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
-	glfwSetScrollCallback(window, scrollCallback);
+	glfwSetWindowUserPointer(nativeWindow, &input);
+	glfwSetCursorPosCallback(nativeWindow, mouseCallback);
+	glfwSetWindowFocusCallback(nativeWindow, windowFocusCallback);
+	glfwSetInputMode(nativeWindow, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+	glfwSetScrollCallback(nativeWindow, scrollCallback);
 
-	int result = runRenderer(window, input.camera);
+	return runRenderer(window, input.camera);
 
-	// All renderer resources have left scope
-	glfwDestroyWindow(window);
-	glfwTerminate();
-
-	return result;
 }

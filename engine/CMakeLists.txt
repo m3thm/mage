@@ -17,9 +17,12 @@ add_library(mage_engine STATIC
 
     include/mage/core/Geometry.h
     include/mage/core/Log.h
+
     include/mage/gfx/DebugOutput.h
-    
     src/gfx/DebugOutput.cpp
+
+    include/mage/core/Window.h
+    src/core/Window.cpp
 )
 
 target_include_directories(mage_engine PUBLIC
@@ -36,7 +39,7 @@ target_include_directories(mage_engine SYSTEM PRIVATE
 
 target_link_libraries(mage_engine
     PUBLIC glad
-    PRIVATE OpenGL::GL
+    PRIVATE glfw OpenGL::GL
 )
 
 mage_enable_warnings(mage_engine)
