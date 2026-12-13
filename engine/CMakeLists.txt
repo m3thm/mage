@@ -26,7 +26,7 @@ add_library(mage_engine STATIC
     
     include/mage/gfx/Context.h
     src/gfx/Context.cpp
-)
+ "include/mage/core/Input.h" "src/core/Input.cpp")
 
 target_include_directories(mage_engine PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include

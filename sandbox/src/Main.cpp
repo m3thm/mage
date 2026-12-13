@@ -10,6 +10,7 @@
 #include <mage/gfx/DebugOutput.h>
 #include <mage/core/Window.h>
 #include <mage/gfx/Context.h>
+#include <mage/core/Input.h>
 #include <iostream>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -26,126 +27,63 @@ using mage::Texture;
 using mage::Material;
 using mage::Light;
 using mage::LightType;
+using mage::Input;
+using mage::Key;
+using mage::Window;
 
 namespace Geometry = mage::Geometry;
 
-struct CameraInput
-{
-	Camera camera;
-
-	bool firstMouse = true;
-
-	double lastX = 0.0;
-	double lastY = 0.0;
-};
-
-void mouseCallback(GLFWwindow* window, double xPos, double yPos) {
-	// GLFW allows us to associate our own data with a window using a void* pointer.
-	// We'll associate our CameraInput instance with the window so callbacks can access it without requiring global camera variables.
-	// The static_cast<CameraInput*>() converts the generic pointer back to its original type.
-	auto* input = static_cast<CameraInput*>(glfwGetWindowUserPointer(window));
-
-	if (!input || !glfwGetWindowAttrib(window, GLFW_FOCUSED)) {
-		mage::Log::error("could not resolve input.");
-		return;
-	}
-
-	// initialize mouse coordinates on the first event
-	if (input->firstMouse) {
-		input->lastX = xPos;
-		input->lastY = yPos;
-		input->firstMouse = false;
-		return;
-	}
-
-	float xOffset = static_cast<float>(xPos - input->lastX);
-	// GLFW cursor Y coordinates increase downward. We want moving the mouse upward to increase the camera's pitch.
-	float yOffset = static_cast<float>(input->lastY - yPos);
-
-	input->lastX = xPos;
-	input->lastY = yPos;
-
-	input->camera.processMouseMovement(xOffset, yOffset);
-}
-
-// We don't currently use focused, but it is required by GLFW's callback signature.
-// It is possible to omit it's name to avoid  unused parameter warnings, but I will leave them be for clarity.
-void windowFocusCallback(GLFWwindow* window, int focused) {
-	auto* input = static_cast<CameraInput*>(glfwGetWindowUserPointer(window));
-
-	// When the window loses or regains focus, we reset our mouse reference position.
-	// This helps prevent sudden camera jumps when switching between Visual Studio and mage.
-	if (input) {
-		input->firstMouse = true;
-	}
-}
-
-// We don't currently use xOffset, but it is required by GLFW's callback signature.
-// It is possible to omit it's name to avoid  unused parameter warnings, but I will leave them be for clarity.
-void scrollCallback(GLFWwindow* window, double xOffset, double yOffset) {
-	auto* input = static_cast<CameraInput*>(glfwGetWindowUserPointer(window));
-
-	if (input && glfwGetWindowAttrib(window, GLFW_FOCUSED)) {
-		input->camera.processMouseScroll(static_cast<float>(yOffset));
-	}
-}
-
 // handle keyboard input
-void processInput(GLFWwindow* window, bool& flashlightEnabled, Camera& camera, float deltaTime
-) {
-	// ignore keyboard movement when unfocused
-	if (!glfwGetWindowAttrib(window, GLFW_FOCUSED)) {
+void processInput(Window& window, const Input& input, bool& flashlightEnabled, Camera& camera,float deltaTime) {
+	if (!input.isFocused()) {
 		return;
 	}
 
-	if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
-		glfwSetWindowShouldClose(window, true);
+	if (input.pressed(Key::Escape)) {
+		window.requestClose();
 	}
 
-	if (glfwGetKey(window, GLFW_KEY_F1) == GLFW_PRESS) {
+	if (input.held(Key::F1) || input.pressed(Key::F1)) {
 		glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 	}
 
-	if (glfwGetKey(window, GLFW_KEY_F2) == GLFW_PRESS) {
+	if (input.held(Key::F2) || input.pressed(Key::F2)) {
 		glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
 	}
 
-	// Toggle the flashlight on a new key press.
-	static bool lKeyWasPressed = false;
-
-	bool lKeyDown =
-		glfwGetKey(window, GLFW_KEY_L) == GLFW_PRESS;
-
-	if (lKeyDown && !lKeyWasPressed)
-	{
+	if (input.pressed(Key::L)) {
 		flashlightEnabled = !flashlightEnabled;
 	}
 
-	lKeyWasPressed = lKeyDown;
+	const auto mouseDelta = input.getMouseDelta();
+	camera.processMouseMovement(mouseDelta.x,mouseDelta.y);
+
+	const auto scrollDelta = input.getScrollDelta();
+	camera.processMouseScroll(scrollDelta.y);
 
 	float forward = 0.0f;
 	float right = 0.0f;
 
-	if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) {
+	if (input.held(Key::W)) {
 		forward += 1.0f;
 	}
 
-	if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) {
+	if (input.held(Key::S)) {
 		forward -= 1.0f;
 	}
 
-	if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) {
+	if (input.held(Key::A)) {
 		right -= 1.0f;
 	}
 
-	if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) {
+	if (input.held(Key::D)) {
 		right += 1.0f;
 	}
 
 	camera.move(forward, right, deltaTime);
 }
 
-int runRenderer(mage::Window& window, Camera& camera, bool debugOutputEnabled)
+int runRenderer(Window& window, Input& input, Camera& camera, bool debugOutputEnabled)
 {
 	Shader lightingShader(MAGE_SHADER_DIR "/lighting.vert", MAGE_SHADER_DIR "/lighting.frag");
 
@@ -273,8 +211,11 @@ int runRenderer(mage::Window& window, Camera& camera, bool debugOutputEnabled)
 
 		// minimized window check.
 		if (window.isIconified() || width == 0 || height == 0) {
-
+			// deliberately discards temporary input events collected while the application is suspended, 
+			// preventing accumulated mouse movements or other inputs from being applied upon restoration.
 			window.waitEvents();
+			input.clearFrameEvents();
+
 			lastFrameTime = glfwGetTime();
 			continue;
 		}
@@ -287,7 +228,13 @@ int runRenderer(mage::Window& window, Camera& camera, bool debugOutputEnabled)
 		// prevent excesively large movement after a stall
 		deltaTime = std::clamp(deltaTime, 0.0f, 0.1f);
 
-		processInput(window.getNativeHandle(), flashlightEnabled, camera, deltaTime);
+		processInput(window, input, flashlightEnabled, camera, deltaTime);
+
+		input.clearFrameEvents();
+		// The second closing check ensures that pressing Escape does not unnecessarily render another frame.
+		if (window.shouldClose()) {
+			break;
+		}
 
 		glViewport(0, 0, width, height);
 
@@ -398,8 +345,6 @@ int main() {
 		return -1;
 	}
 
-	GLFWwindow* nativeWindow = window.getNativeHandle();
-
 	// initialize GLAD.
 	if (!mage::gfx::initializeOpenGL(mage::Window::getProcAddress)) {
 		return -1;
@@ -415,20 +360,13 @@ int main() {
 	}
 #endif
 
-	// Print OpenGL version
-	mage::Log::info("OpenGL version: ", glGetString(GL_VERSION));
-
 	// Enable depth testing for 3D rendering
 	glEnable(GL_DEPTH_TEST);
-	
-	CameraInput input;
 
-	glfwSetWindowUserPointer(nativeWindow, &input);
-	glfwSetCursorPosCallback(nativeWindow, mouseCallback);
-	glfwSetWindowFocusCallback(nativeWindow, windowFocusCallback);
-	glfwSetInputMode(nativeWindow, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
-	glfwSetScrollCallback(nativeWindow, scrollCallback);
+	Camera camera;
+	Input input(window);
+	input.setCursorCaptured(true);
 
-	return runRenderer(window, input.camera, debugOutputEnabled);
+	return runRenderer(window, input, camera, debugOutputEnabled);
 
 }
