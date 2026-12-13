@@ -16,6 +16,7 @@ add_library(mage_engine STATIC
     include/mage/render/Light.h
 
     include/mage/core/Geometry.h
+    include/mage/core/Log.h
 )
 
 target_include_directories(mage_engine PUBLIC
@@ -34,3 +35,5 @@ target_link_libraries(mage_engine
     PUBLIC glad
     PRIVATE OpenGL::GL
 )
+
+mage_enable_warnings(mage_engine)

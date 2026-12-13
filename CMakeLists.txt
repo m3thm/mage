@@ -25,6 +25,21 @@ target_include_directories(glad PUBLIC
 # OpenGL
 find_package(OpenGL REQUIRED)
 
+function(mage_enable_warnings target)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE
+            /W4 # High warning level in MSVC
+            /permissive- # Stricter C++ standards conformance
+        )
+    elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(${target} PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+        )
+    endif()
+endfunction()
+
 # Project targets
 add_subdirectory(engine)
 add_subdirectory(sandbox)

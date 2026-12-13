@@ -1,4 +1,5 @@
 #include "mage/gfx/Shader.h"
+#include "mage/core/Log.h"
 #include <glm/gtc/type_ptr.hpp>
 #include <fstream>
 #include <sstream>
@@ -9,7 +10,7 @@ namespace mage {
 		std::ifstream file(path);
 
 		if (!file.is_open()) {
-			std::cerr << "Failed to open shader file: " << path << '\n';
+			mage::Log::error("Failed to open shader file: ", path, '\n');
 			return {};
 		}
 
@@ -34,7 +35,7 @@ namespace mage {
 		if (!success) {
 			glGetShaderInfoLog(shader, sizeof(infoLog), nullptr, infoLog);
 
-			std::cerr << "shader compilation failed: \n" << infoLog << '\n';
+			mage::Log::error("shader compilation failed: \n", infoLog, '\n');
 
 			glDeleteShader(shader);
 			return 0;
@@ -58,7 +59,7 @@ namespace mage {
 
 #ifndef NDEBUG
 		if (location == -1) {
-			std::cerr << "Warning: uniform '" << name << "' not found or inactive in program " << m_ID << '\n';
+			mage::Log::error("Warning: uniform '", name, " not found or inactive in program ", m_ID, '\n');
 		}
 #endif
 
@@ -106,7 +107,7 @@ namespace mage {
 
 		if (!success) {
 			glGetProgramInfoLog(m_ID, sizeof(infoLog), nullptr, infoLog);
-			std::cerr << "shader linking failed: \n" << infoLog << '\n';
+			mage::Log::error("shader linking failed: \n", infoLog, '\n');
 			glDeleteProgram(m_ID);
 			m_ID = 0;
 		}

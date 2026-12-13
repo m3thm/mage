@@ -1,5 +1,5 @@
 #include "mage/gfx/Texture.h"
-
+#include "mage/core/Log.h"
 #include <stb_image.h>
 #include <iostream>
 
@@ -13,7 +13,7 @@ namespace mage {
 		unsigned char* data = stbi_load(path, &width, &height, &nrChannels, STBI_rgb_alpha);
 
 		if (!data) {
-			std::cerr << "failed to load texture: " << path << '\n';
+			mage::Log::error("failed to load texture: ", path, '\n');
 			return;
 		}
 

@@ -1,4 +1,5 @@
 #include "mage/gfx/Mesh.h"
+#include "mage/core/Log.h"
 #include <iostream>
 
 namespace mage {
@@ -10,7 +11,7 @@ namespace mage {
 
 		// validate the supplied vertex data
 		if (!vertices || floatCount == 0 || floatCount % floatsPerVertex != 0) {
-			std::cerr << "invalid mesh vertex data\n";
+			mage::Log::error("invalid mesh vertex data\n");
 			return;
 		}
 
@@ -20,7 +21,7 @@ namespace mage {
 		glGenBuffers(1, &m_VBO);
 
 		if (m_VAO == 0 || m_VBO == 0) {
-			std::cerr << "failed to create mesh buffers\n";
+			mage::Log::error("failed to create mesh buffers\n");
 			return;
 		}
 

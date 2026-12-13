@@ -6,6 +6,7 @@
 #include <mage/render/Material.h>
 #include <mage/render/Light.h>
 #include <mage/core/Geometry.h>
+#include <mage/core/Log.h>
 #include <iostream>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -42,6 +43,7 @@ void mouseCallback(GLFWwindow* window, double xPos, double yPos) {
 	auto* input = static_cast<CameraInput*>(glfwGetWindowUserPointer(window));
 
 	if (!input || !glfwGetWindowAttrib(window, GLFW_FOCUSED)) {
+		mage::Log::error("could not resolve input.");
 		return;
 	}
 
@@ -372,7 +374,7 @@ int runRenderer(GLFWwindow* window, Camera& camera)
 int main() {
 	// initialize GLFW and request an OpenGL 3.3 core context.
 	if (!glfwInit()) {
-		std::cerr << "failed to initialize GLFW\n";
+		mage::Log::error("Failed to initialize GLFW");
 		return -1;
 	}
 
@@ -385,7 +387,7 @@ int main() {
 	GLFWwindow* window = glfwCreateWindow(800, 600, "mage", nullptr, nullptr);
 
 	if (!window) {
-		std::cerr << "failed to create a window\n";
+		mage::Log::error("failed to create a window\n");
 		glfwTerminate();
 		return -1;
 	}
@@ -395,7 +397,7 @@ int main() {
 
 	// initialize GLAD.
 	if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
-		std::cerr << "failed to initialize GLAD\n";
+		mage::Log::error("failed to initialize GLAD\n");
 
 		glfwDestroyWindow(window);
 		glfwTerminate();
@@ -403,7 +405,7 @@ int main() {
 	}
 
 	// Print OpenGL version
-	std::cout << "OpenGL version: " << glGetString(GL_VERSION) << '\n';
+	mage::Log::info("OpenGL version: ", glGetString(GL_VERSION));
 
 	// Enable v-sync
 	glfwSwapInterval(1);
