@@ -2,20 +2,22 @@
 
 #include <glad/glad.h>
 
-class Texture {
-public:
-	explicit Texture(const char* path);
+namespace mage {
+	class Texture {
+	public:
+		explicit Texture(const char* path);
 
-	~Texture();
+		~Texture();
 
-	// prevent duplication of GPU resource ownership
-	Texture(const Texture&) = delete;
-	Texture& operator=(const Texture&) = delete;
+		// prevent duplication of GPU resource ownership
+		Texture(const Texture&) = delete;
+		Texture& operator=(const Texture&) = delete;
 
-	void bind(unsigned int unit = 0) const;
-	bool isValid() const;
-	unsigned int getID() const;
+		void bind(unsigned int unit = 0) const;
+		bool isValid() const;
+		unsigned int getID() const;
 
-private:
-	unsigned int m_ID = 0;
-};
+	private:
+		unsigned int m_ID = 0;
+	};
+}

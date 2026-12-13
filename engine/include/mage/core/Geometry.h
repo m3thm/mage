@@ -1,6 +1,6 @@
 #pragma once
 
-namespace Geometry {
+namespace mage::Geometry {
 	inline constexpr float cubeVertices[] = {
 			// Position              // Normal             // UV
 

@@ -15,6 +15,16 @@
 #include <array>
 #include <string>
 
+using mage::Camera;
+using mage::Shader;
+using mage::Mesh;
+using mage::Texture;
+using mage::Material;
+using mage::Light;
+using mage::LightType;
+
+namespace Geometry = mage::Geometry;
+
 struct CameraInput
 {
 	Camera camera;
