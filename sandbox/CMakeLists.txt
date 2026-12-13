@@ -4,7 +4,6 @@ add_executable(sandbox
 
 target_link_libraries(sandbox PRIVATE
     mage_engine
-    glfw
 )
 
 target_compile_definitions(sandbox PRIVATE

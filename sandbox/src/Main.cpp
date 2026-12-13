@@ -1,5 +1,4 @@
-#include <glad/glad.h> // always include glad before glfw.
-#include <GLFW/glfw3.h>
+#include <glad/glad.h>
 #include <mage/gfx/Shader.h>
 #include <mage/render/Camera.h>
 #include <mage/gfx/Mesh.h>
@@ -11,11 +10,11 @@
 #include <mage/core/Window.h>
 #include <mage/gfx/Context.h>
 #include <mage/core/Input.h>
+#include <mage/core/Time.h>
 #include <iostream>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <iterator>
-#include <algorithm>
 #include <cmath>
 #include <array>
 #include <string>
@@ -30,6 +29,7 @@ using mage::LightType;
 using mage::Input;
 using mage::Key;
 using mage::Window;
+using mage::Time;
 
 namespace Geometry = mage::Geometry;
 
@@ -188,11 +188,11 @@ int runRenderer(Window& window, Input& input, Camera& camera, bool debugOutputEn
 
 	bool flashlightEnabled = true;
 
-	double lastFrameTime = glfwGetTime();
-
 	if (!debugOutputEnabled) {
 		mage::gfx::checkErrors("Renderer initialization");
 	}
+
+	Time time;
 
 	// Render loop
 	while (!window.shouldClose())
@@ -210,23 +210,19 @@ int runRenderer(Window& window, Input& input, Camera& camera, bool debugOutputEn
 		const int height = size.height;
 
 		// minimized window check.
-		if (window.isIconified() || width == 0 || height == 0) {
-			// deliberately discards temporary input events collected while the application is suspended, 
-			// preventing accumulated mouse movements or other inputs from being applied upon restoration.
+		if (window.isIconified() ||
+			width == 0 || height == 0) {
+
 			window.waitEvents();
 			input.clearFrameEvents();
+			time.resetFrameTime();
 
-			lastFrameTime = glfwGetTime();
 			continue;
 		}
 
 		// calculate elapsed time since previous frame
-		double currentFrameTime = glfwGetTime();
-		float deltaTime = static_cast<float>(currentFrameTime - lastFrameTime);
-		lastFrameTime = currentFrameTime;
-
-		// prevent excesively large movement after a stall
-		deltaTime = std::clamp(deltaTime, 0.0f, 0.1f);
+		time.tick();
+		const float deltaTime = time.getDeltaTime();
 
 		processInput(window, input, flashlightEnabled, camera, deltaTime);
 
