@@ -115,4 +115,9 @@ namespace mage {
     GLFWwindow* Window::getNativeHandle() const {
         return m_Handle;
     }
+
+    void* Window::getProcAddress(const char* name)
+    {
+        return reinterpret_cast<void*>(glfwGetProcAddress(name));
+    }
 }

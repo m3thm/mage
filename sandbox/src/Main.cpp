@@ -9,6 +9,7 @@
 #include <mage/core/Log.h>
 #include <mage/gfx/DebugOutput.h>
 #include <mage/core/Window.h>
+#include <mage/gfx/Context.h>
 #include <iostream>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -144,7 +145,7 @@ void processInput(GLFWwindow* window, bool& flashlightEnabled, Camera& camera, f
 	camera.move(forward, right, deltaTime);
 }
 
-int runRenderer(mage::Window& window, Camera& camera)
+int runRenderer(mage::Window& window, Camera& camera, bool debugOutputEnabled)
 {
 	Shader lightingShader(MAGE_SHADER_DIR "/lighting.vert", MAGE_SHADER_DIR "/lighting.frag");
 
@@ -250,6 +251,10 @@ int runRenderer(mage::Window& window, Camera& camera)
 	bool flashlightEnabled = true;
 
 	double lastFrameTime = glfwGetTime();
+
+	if (!debugOutputEnabled) {
+		mage::gfx::checkErrors("Renderer initialization");
+	}
 
 	// Render loop
 	while (!window.shouldClose())
@@ -369,6 +374,10 @@ int runRenderer(mage::Window& window, Camera& camera)
 			cubeMesh.draw();
 		}
 
+		if (!debugOutputEnabled) {
+			mage::gfx::checkErrors("End of frame");
+		}
+
 		window.swapBuffers();
 	}
 
@@ -392,13 +401,18 @@ int main() {
 	GLFWwindow* nativeWindow = window.getNativeHandle();
 
 	// initialize GLAD.
-	if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
-		mage::Log::error("failed to initialize GLAD\n");
+	if (!mage::gfx::initializeOpenGL(mage::Window::getProcAddress)) {
 		return -1;
 	}
 
-#ifndef NDEBUG 
-	mage::gfx::enableDebugOutput();
+	bool debugOutputEnabled = false;
+
+#ifndef NDEBUG
+	debugOutputEnabled = mage::gfx::enableDebugOutput();
+
+	if (!debugOutputEnabled) {
+		mage::Log::info("Using OpenGL error-checking fallback");
+	}
 #endif
 
 	// Print OpenGL version
@@ -415,6 +429,6 @@ int main() {
 	glfwSetInputMode(nativeWindow, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 	glfwSetScrollCallback(nativeWindow, scrollCallback);
 
-	return runRenderer(window, input.camera);
+	return runRenderer(window, input.camera, debugOutputEnabled);
 
 }

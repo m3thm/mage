@@ -61,4 +61,43 @@ namespace mage::gfx {
 
 		return true;
 	}
+	void checkErrors(const char* location) {
+#ifndef NDEBUG
+
+		GLenum error;
+
+		while ((error = glGetError()) != GL_NO_ERROR) {
+			const char* name = "GL_UNKNOWN_ERROR";
+
+			switch (error) {
+			case GL_INVALID_ENUM:
+				name = "GL_INVALID_ENUM";
+				break;
+
+			case GL_INVALID_VALUE:
+				name = "GL_INVALID_VALUE";
+				break;
+
+			case GL_INVALID_OPERATION:
+				name = "GL_INVALID_OPERATION";
+				break;
+
+			case GL_INVALID_FRAMEBUFFER_OPERATION:
+				name = "GL_INVALID_FRAMEBUFFER_OPERATION";
+				break;
+
+			case GL_OUT_OF_MEMORY:
+				name = "GL_OUT_OF_MEMORY";
+				break;
+			}
+
+			Log::error("OpenGL: ", name, " at ", location);
+		}
+
+#else
+
+		(void)location;
+
+#endif
+	}
 }

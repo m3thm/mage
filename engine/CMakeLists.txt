@@ -23,6 +23,9 @@ add_library(mage_engine STATIC
 
     include/mage/core/Window.h
     src/core/Window.cpp
+    
+    include/mage/gfx/Context.h
+    src/gfx/Context.cpp
 )
 
 target_include_directories(mage_engine PUBLIC

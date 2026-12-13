@@ -45,6 +45,8 @@ namespace mage {
         FramebufferSize getFramebufferSize() const;
         GLFWwindow* getNativeHandle() const;
 
+        static void* getProcAddress(const char* name);
+
     private:
         GLFWwindow* m_Handle = nullptr;
         bool m_GlfwInitialized = false;
