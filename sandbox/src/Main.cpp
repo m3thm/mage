@@ -7,6 +7,7 @@
 #include <mage/render/Light.h>
 #include <mage/core/Geometry.h>
 #include <mage/core/Log.h>
+#include <mage/gfx/DebugOutput.h>
 #include <iostream>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -383,6 +384,10 @@ int main() {
 
 	glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
+#ifndef NDEBUG
+	glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
+#endif
+
 	// create a window, with a resolution of 800 x 600.
 	GLFWwindow* window = glfwCreateWindow(800, 600, "mage", nullptr, nullptr);
 
@@ -403,6 +408,10 @@ int main() {
 		glfwTerminate();
 		return -1;
 	}
+
+#ifndef NDEBUG 
+	mage::gfx::enableDebugOutput();
+#endif
 
 	// Print OpenGL version
 	mage::Log::info("OpenGL version: ", glGetString(GL_VERSION));

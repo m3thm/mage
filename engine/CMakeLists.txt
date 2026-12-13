@@ -17,6 +17,9 @@ add_library(mage_engine STATIC
 
     include/mage/core/Geometry.h
     include/mage/core/Log.h
+    include/mage/gfx/DebugOutput.h
+    
+    src/gfx/DebugOutput.cpp
 )
 
 target_include_directories(mage_engine PUBLIC
