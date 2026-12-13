@@ -240,7 +240,8 @@ int runRenderer(Window& window, Input& input, Camera& camera, bool debugOutputEn
 		// calculate the camera matrices once per frame
 		glm::mat4 view = camera.getViewMatrix();
 
-		glm::mat4 projection = glm::perspective(glm::radians(camera.getFov()), static_cast<float>(width) / static_cast<float>(height), 0.1f, 100.0f);
+		const float aspectRatio = static_cast<float>(width) / static_cast<float>(height);
+		const glm::mat4 projection = camera.getProjectionMatrix(aspectRatio);
 
 		// Update the camera-mounted flashlight.
 		flashlight.position = camera.getPosition();

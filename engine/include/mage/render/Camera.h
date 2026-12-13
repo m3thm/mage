@@ -18,6 +18,13 @@ namespace mage {
 		void processMouseScroll(float yOffset);
 		glm::vec3 getFront() const;
 
+		glm::mat4 getProjectionMatrix(float aspectRatio) const;
+
+		float getNearPlane() const;
+		float getFarPlane() const;
+
+		void setClipPlanes(float nearPlane, float farPlane);
+
 	private:
 		// camera vectors
 		glm::vec3 m_Position;
@@ -34,6 +41,8 @@ namespace mage {
 		float m_MovementSpeed = 2.5f;
 		float m_MouseSensitivity = 0.1f;
 		float m_Fov = 45.0f;
+		float m_NearPlane = 0.1f;
+		float m_FarPlane = 100.0f;
 
 		void updateCameraVectors();
 	};

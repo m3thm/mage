@@ -2,6 +2,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 
 namespace mage {
@@ -50,6 +51,34 @@ namespace mage {
 	glm::vec3 Camera::getFront() const
 	{
 		return m_Front;
+	}
+
+	glm::mat4 Camera::getProjectionMatrix(float aspectRatio) const {
+		assert(std::isfinite(aspectRatio));
+		assert(aspectRatio > 0.0f);
+
+		return glm::perspective(glm::radians(m_Fov), aspectRatio, m_NearPlane, m_FarPlane);
+	}
+
+	float Camera::getNearPlane() const {
+		return m_NearPlane;
+	}
+
+	float Camera::getFarPlane() const {
+		return m_FarPlane;
+	}
+
+	void Camera::setClipPlanes(float nearPlane, float farPlane) {
+		const bool valid = std::isfinite(nearPlane) && std::isfinite(farPlane) && nearPlane > 0.0f && farPlane > nearPlane;
+
+		assert(valid);
+
+		if (!valid) {
+			return;
+		}
+
+		m_NearPlane = nearPlane;
+		m_FarPlane = farPlane;
 	}
 
 	void Camera::updateCameraVectors() {
