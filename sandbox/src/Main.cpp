@@ -11,6 +11,7 @@
 #include <mage/gfx/Context.h>
 #include <mage/core/Input.h>
 #include <mage/core/Time.h>
+#include <mage/render/FlyCameraController.h>
 #include <iostream>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -30,11 +31,12 @@ using mage::Input;
 using mage::Key;
 using mage::Window;
 using mage::Time;
+using mage::FlyCameraController;
 
 namespace Geometry = mage::Geometry;
 
 // handle keyboard input
-void processInput(Window& window, const Input& input, bool& flashlightEnabled, Camera& camera,float deltaTime) {
+void processInput(Window& window, const Input& input, bool& flashlightEnabled) {
 	if (!input.isFocused()) {
 		return;
 	}
@@ -54,33 +56,6 @@ void processInput(Window& window, const Input& input, bool& flashlightEnabled, C
 	if (input.pressed(Key::L)) {
 		flashlightEnabled = !flashlightEnabled;
 	}
-
-	const auto mouseDelta = input.getMouseDelta();
-	camera.processMouseMovement(mouseDelta.x,mouseDelta.y);
-
-	const auto scrollDelta = input.getScrollDelta();
-	camera.processMouseScroll(scrollDelta.y);
-
-	float forward = 0.0f;
-	float right = 0.0f;
-
-	if (input.held(Key::W)) {
-		forward += 1.0f;
-	}
-
-	if (input.held(Key::S)) {
-		forward -= 1.0f;
-	}
-
-	if (input.held(Key::A)) {
-		right -= 1.0f;
-	}
-
-	if (input.held(Key::D)) {
-		right += 1.0f;
-	}
-
-	camera.move(forward, right, deltaTime);
 }
 
 int runRenderer(Window& window, Input& input, Camera& camera, bool debugOutputEnabled)
@@ -188,6 +163,8 @@ int runRenderer(Window& window, Input& input, Camera& camera, bool debugOutputEn
 
 	bool flashlightEnabled = true;
 
+	FlyCameraController cameraController;
+
 	if (!debugOutputEnabled) {
 		mage::gfx::checkErrors("Renderer initialization");
 	}
@@ -222,11 +199,12 @@ int runRenderer(Window& window, Input& input, Camera& camera, bool debugOutputEn
 
 		// calculate elapsed time since previous frame
 		time.tick();
+
 		const float deltaTime = time.getDeltaTime();
-
-		processInput(window, input, flashlightEnabled, camera, deltaTime);
-
+		processInput(window, input, flashlightEnabled);
+		cameraController.update(camera, input, deltaTime);
 		input.clearFrameEvents();
+
 		// The second closing check ensures that pressing Escape does not unnecessarily render another frame.
 		if (window.shouldClose()) {
 			break;

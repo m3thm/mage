@@ -3,47 +3,41 @@
 #include <glm/glm.hpp>
 
 namespace mage {
-	class Camera {
-	public:
-		explicit Camera(const glm::vec3& position = glm::vec3(0.0f, 0.0f, 3.0f));
 
-		glm::mat4 getViewMatrix() const;
+    class Camera {
+    public:
+        explicit Camera(const glm::vec3& position = glm::vec3(0.0f, 0.0f, 3.0f));
 
-		glm::vec3 getPosition() const;
-		float getFov() const;
+        glm::mat4 getViewMatrix() const;
+        glm::mat4 getProjectionMatrix(float aspectRatio) const;
 
-		// movement and orientation
-		void move(float forward, float right, float deltaTime);
-		void processMouseMovement(float xOffset, float yOffset);
-		void processMouseScroll(float yOffset);
-		glm::vec3 getFront() const;
+        glm::vec3 getPosition() const;
+        glm::vec3 getFront() const;
+        glm::vec3 getRight() const;
+        glm::vec3 getUp() const;
 
-		glm::mat4 getProjectionMatrix(float aspectRatio) const;
+        float getFov() const;
+        float getNearPlane() const;
+        float getFarPlane() const;
 
-		float getNearPlane() const;
-		float getFarPlane() const;
+        void setPosition(const glm::vec3& position);
 
-		void setClipPlanes(float nearPlane, float farPlane);
+        void setOrientation(const glm::vec3& front, const glm::vec3& upHint);
 
-	private:
-		// camera vectors
-		glm::vec3 m_Position;
-		glm::vec3 m_Front{ 0.0f, 0.0f, -1.0f };
-		glm::vec3 m_Right{ 1.0f, 0.0f, 0.0f };
-		glm::vec3 m_Up{ 0.0f, 1.0f, 0.0f };
-		glm::vec3 m_WorldUp{ 0.0f, 1.0f, 0.0f };
+        void setFov(float fov);
 
-		// Euler angles, stored in degrees
-		float m_Yaw = -90.0f;
-		float m_Pitch = 0.0f;
+        void setClipPlanes(float nearPlane, float farPlane);
 
-		// Camera settings
-		float m_MovementSpeed = 2.5f;
-		float m_MouseSensitivity = 0.1f;
-		float m_Fov = 45.0f;
-		float m_NearPlane = 0.1f;
-		float m_FarPlane = 100.0f;
+    private:
+        glm::vec3 m_Position;
 
-		void updateCameraVectors();
-	};
+        glm::vec3 m_Front{ 0.0f, 0.0f, -1.0f };
+        glm::vec3 m_Right{ 1.0f, 0.0f, 0.0f };
+        glm::vec3 m_Up{ 0.0f, 1.0f, 0.0f };
+
+        float m_Fov = 45.0f;
+        float m_NearPlane = 0.1f;
+        float m_FarPlane = 100.0f;
+    };
+
 }

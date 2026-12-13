@@ -32,6 +32,9 @@ add_library(mage_engine STATIC
     
     include/mage/core/Time.h
     src/core/Time.cpp
+
+    include/mage/render/FlyCameraController.h
+    src/render/FlyCameraController.cpp
 )
 
 target_include_directories(mage_engine PUBLIC
