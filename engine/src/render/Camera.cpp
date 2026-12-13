@@ -1,4 +1,4 @@
-#include "Camera.h"
+#include "mage/render/Camera.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>

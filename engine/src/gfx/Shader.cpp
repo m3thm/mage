@@ -1,4 +1,4 @@
-#include "Shader.h"
+#include "mage/gfx/Shader.h"
 #include <glm/gtc/type_ptr.hpp>
 #include <fstream>
 #include <sstream>

@@ -1,7 +1,7 @@
 #pragma once
 
-#include "Texture.h"
-#include "Shader.h"
+#include "mage/gfx/Shader.h"
+#include "mage/gfx/Texture.h"
 #include <string>
 #include <cassert>
 #include <cmath>

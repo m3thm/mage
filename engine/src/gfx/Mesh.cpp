@@ -1,4 +1,4 @@
-#include "Mesh.h"
+#include "mage/gfx/Mesh.h"
 #include <iostream>
 
 Mesh::Mesh(const float* vertices, std::size_t floatCount) {

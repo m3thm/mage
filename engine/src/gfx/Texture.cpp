@@ -1,4 +1,4 @@
-#include "Texture.h"
+#include "mage/gfx/Texture.h"
 
 #include <stb_image.h>
 #include <iostream>

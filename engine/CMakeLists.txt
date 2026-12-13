@@ -1,0 +1,36 @@
+add_library(mage_engine STATIC
+    src/gfx/Shader.cpp
+    src/gfx/Mesh.cpp
+    src/gfx/Texture.cpp
+
+    src/render/Camera.cpp
+
+    src/assets/stb_image.cpp
+
+    include/mage/gfx/Shader.h
+    include/mage/gfx/Mesh.h
+    include/mage/gfx/Texture.h
+
+    include/mage/render/Camera.h
+    include/mage/render/Material.h
+    include/mage/render/Light.h
+
+    include/mage/core/Geometry.h
+)
+
+target_include_directories(mage_engine PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_include_directories(mage_engine SYSTEM PUBLIC
+    ${PROJECT_SOURCE_DIR}/external/glm
+)
+
+target_include_directories(mage_engine SYSTEM PRIVATE
+    ${PROJECT_SOURCE_DIR}/external/stb
+)
+
+target_link_libraries(mage_engine
+    PUBLIC glad
+    PRIVATE OpenGL::GL
+)

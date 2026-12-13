@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Shader.h"
+#include "mage/gfx/Shader.h"
 #include <glm/glm.hpp>
 #include <string>
 #include <cassert>

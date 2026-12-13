@@ -1,11 +1,11 @@
 #include <glad/glad.h> // always include glad before glfw.
 #include <GLFW/glfw3.h>
-#include "Shader.h"
-#include "Camera.h"
-#include "Mesh.h"
-#include "Material.h"
-#include "Light.h"
-#include "Geometry.h"
+#include <mage/gfx/Shader.h>
+#include <mage/render/Camera.h>
+#include <mage/gfx/Mesh.h>
+#include <mage/render/Material.h>
+#include <mage/render/Light.h>
+#include <mage/core/Geometry.h>
 #include <iostream>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
