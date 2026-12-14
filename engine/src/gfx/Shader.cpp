@@ -6,11 +6,11 @@
 #include <iostream>
 
 namespace mage {
-	std::string Shader::readFile(const char* path) {
+	std::string Shader::readFile(const std::filesystem::path& path) {
 		std::ifstream file(path);
 
 		if (!file.is_open()) {
-			mage::Log::error("Failed to open shader file: ", path, '\n');
+			mage::Log::error("Failed to open shader file: ", path.u8string(), '\n');
 			return {};
 		}
 
@@ -66,7 +66,7 @@ namespace mage {
 		return location;
 	}
 
-	Shader::Shader(const char* vertexPath, const char* fragmentPath) {
+	Shader::Shader(const std::filesystem::path& vertexPath, const std::filesystem::path& fragmentPath) {
 		// read shader source files
 		std::string vertexCode = readFile(vertexPath);
 		std::string fragmentCode = readFile(fragmentPath);

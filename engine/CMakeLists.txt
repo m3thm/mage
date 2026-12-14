@@ -41,6 +41,9 @@ add_library(mage_engine STATIC
     
     include/mage/gfx/FrameCommands.h
     src/gfx/FrameCommands.cpp
+    
+    include/mage/core/Paths.h
+    src/core/Paths.cpp
 )
 
 target_include_directories(mage_engine PUBLIC

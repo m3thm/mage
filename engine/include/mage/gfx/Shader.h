@@ -4,11 +4,12 @@
 #include <string>
 #include <glm/glm.hpp>
 #include <unordered_map>
+#include <filesystem>
 
 namespace mage {
 	class Shader {
 	public:
-		Shader(const char* vertexPath, const char* fragmentPath);
+		Shader(const std::filesystem::path& vertexPath, const std::filesystem::path& fragmentPath);
 
 		~Shader();
 
@@ -37,7 +38,7 @@ namespace mage {
 	private:
 		unsigned int m_ID = 0;
 
-		static std::string readFile(const char* path);
+		static std::string readFile(const std::filesystem::path& path);
 
 		static unsigned int compileShader(unsigned int type, const char* source);
 

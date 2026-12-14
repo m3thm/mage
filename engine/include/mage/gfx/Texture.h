@@ -1,11 +1,12 @@
 #pragma once 
 
 #include <glad/glad.h>
+#include <filesystem>
 
 namespace mage {
 	class Texture {
 	public:
-		explicit Texture(const char* path);
+		explicit Texture(const std::filesystem::path& path);
 
 		~Texture();
 

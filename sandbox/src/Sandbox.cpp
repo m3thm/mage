@@ -14,6 +14,7 @@
 #include <mage/render/Light.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <mage/core/Paths.h>
 #include <iterator>
 #include <array>
 #include <string>
@@ -56,15 +57,19 @@ static void processInput(Window& window, const Input& input, bool& flashlightEna
 }
 
 int runSandbox(mage::Application& app, bool debugOutputEnabled) {
+	const auto root = mage::Paths::executableDirectory();
+	const auto shaderDir = root / "shaders";
+	const auto textureDir = root / "assets" / "textures";
+
 	Camera camera;
 
-	Shader lightingShader(MAGE_SHADER_DIR "/lighting.vert", MAGE_SHADER_DIR "/lighting.frag");
+	Shader lightingShader(shaderDir / "lighting.vert", shaderDir / "lighting.frag");
 
 	if (!lightingShader.isValid()) {
 		return -1;
 	}
 
-	Shader lampShader(MAGE_SHADER_DIR "/lamp.vert", MAGE_SHADER_DIR "/lamp.frag");
+	Shader lampShader(shaderDir / "lamp.vert", shaderDir / "lamp.frag");
 
 	if (!lampShader.isValid()) {
 		return -1;
@@ -77,8 +82,8 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	}
 
 	// load the maps. Texture owns the GPU resource and frees it on scope exit.
-	Texture diffuseMap(MAGE_TEXTURE_DIR "/container2.png");
-	Texture specularMap(MAGE_TEXTURE_DIR "/container2_specular.png");
+	Texture diffuseMap(textureDir / "container2.png");
+	Texture specularMap(textureDir / "container2_specular.png");
 
 	if (!diffuseMap.isValid() || !specularMap.isValid()) {
 		return -1;

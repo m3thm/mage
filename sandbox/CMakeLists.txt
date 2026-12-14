@@ -8,9 +8,22 @@ target_link_libraries(sandbox PRIVATE
     mage_engine
 )
 
-target_compile_definitions(sandbox PRIVATE
-    MAGE_SHADER_DIR="${PROJECT_SOURCE_DIR}/shaders"
-    MAGE_TEXTURE_DIR="${PROJECT_SOURCE_DIR}/assets/textures"
+set(sandbox_runtime_dir "${CMAKE_CURRENT_BINARY_DIR}/bin/$<CONFIG>")
+set_target_properties(sandbox PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${sandbox_runtime_dir}")
+
+add_custom_target(sandbox_assets
+
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${sandbox_runtime_dir}"
+
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/shaders" "${sandbox_runtime_dir}/shaders"
+
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/assets" "${sandbox_runtime_dir}/assets"
+
+    COMMENT "Copying Mage runtime assets"
+
+    VERBATIM
 )
+
+add_dependencies(sandbox sandbox_assets)
 
 mage_enable_warnings(sandbox)

@@ -2,10 +2,10 @@
 
 #include <mage/core/Application.h>
 #include <mage/core/Log.h>
-
 #include <mage/gfx/Context.h>
 #include <mage/gfx/DebugOutput.h>
 #include <mage/gfx/FrameCommands.h>
+#include <exception>
 
 int main() {
     mage::WindowDesc desc;
@@ -39,5 +39,11 @@ int main() {
 
     app.getInput().setCursorCaptured(true);
 
-    return runSandbox(app, debugOutputEnabled);
+    try {
+        return runSandbox(app, debugOutputEnabled);
+    }
+    catch (const std::exception& error) {
+        mage::Log::error("Sandbox failed: ", error.what());
+        return -1;
+    }
 }
