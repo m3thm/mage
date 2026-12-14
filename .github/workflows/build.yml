@@ -70,3 +70,24 @@ jobs:
           test -f "$runtime/shaders/lamp.frag"
           test -f "$runtime/assets/textures/container2.png"
           test -f "$runtime/assets/textures/container2_specular.png"
+
+      - name: Package Release build
+        if: matrix.config == 'Release'
+        shell: bash
+        run: |
+          name="mage-${{ matrix.os }}"
+          runtime="build/sandbox/bin/Release"
+
+          mkdir -p dist
+
+          tar -czf "dist/$name.tar.gz" \
+            -C "$runtime" .
+
+      - name: Upload Release package
+        if: matrix.config == 'Release'
+        uses: actions/upload-artifact@v7
+        with:
+          name: mage-${{ matrix.os }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 30
