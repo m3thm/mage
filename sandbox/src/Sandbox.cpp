@@ -1,6 +1,5 @@
 #include "Sandbox.h"
 #include <mage/core/Application.h>
-#include <mage/core/Geometry.h>
 #include <mage/core/Input.h>
 #include <mage/core/Window.h>
 #include <mage/gfx/Shader.h>
@@ -12,12 +11,16 @@
 #include <mage/render/FlyCameraController.h>
 #include <mage/render/Material.h>
 #include <mage/render/Light.h>
+#include <mage/core/MeshBuilder.h>
+#include <vector>
+#include <cassert>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <mage/core/Paths.h>
 #include <iterator>
 #include <array>
 #include <string>
+#include <cmath>
 
 using mage::Camera;
 using mage::Shader;
@@ -30,8 +33,7 @@ using mage::Input;
 using mage::Key;
 using mage::Window;
 using mage::FlyCameraController;
-
-namespace Geometry = mage::Geometry;
+using mage::Vertex;
 
 // handle keyboard input
 static void processInput(Window& window, const Input& input, bool& flashlightEnabled) {
@@ -75,7 +77,81 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 		return -1;
 	}
 
-	Mesh cubeMesh(Geometry::cubeVertices, std::size(Geometry::cubeVertices));
+	const auto cubeData = mage::MeshBuilder::makeCube();
+
+#ifndef NDEBUG
+
+	assert(cubeData.vertices.size() == 24);
+	assert(cubeData.indices.size() == 36);
+	assert(cubeData.submeshes.size() == 1);
+
+	assert(cubeData.submeshes[0].firstIndex == 0);
+	assert(cubeData.submeshes[0].indexCount == 36);
+
+	assert(cubeData.bounds.isValid());
+
+	assert(glm::length(
+		cubeData.bounds.minimum - glm::vec3(-0.5f)
+	) < 1e-5f);
+
+	assert(glm::length(
+		cubeData.bounds.maximum - glm::vec3(0.5f)
+	) < 1e-5f);
+
+	for (std::size_t i = 0;
+		i < cubeData.indices.size();
+		i += 3) {
+
+		const Vertex& a = cubeData.vertices.at(cubeData.indices[i]);
+		const Vertex& b = cubeData.vertices.at(cubeData.indices[i + 1]);
+		const Vertex& c = cubeData.vertices.at(cubeData.indices[i + 2]);
+		const glm::vec3 geometricNormal = glm::cross(
+				b.position - a.position,
+				c.position - a.position
+			);
+
+		assert(glm::dot(geometricNormal, a.normal) > 0.0f);
+	}
+
+	for (const auto& vertex : cubeData.vertices) {
+		const glm::vec3 tangent(vertex.tangent);
+
+		assert(std::abs(glm::length(vertex.normal) - 1.0f) < 1e-5f);
+		assert(std::abs(glm::length(tangent) - 1.0f) < 1e-5f);
+		assert(std::abs(glm::dot(vertex.normal, tangent)) < 1e-5f);
+		assert(vertex.tangent.w == 1.0f);
+	}
+
+#endif
+
+	std::vector<float> legacyVertices;
+
+	legacyVertices.reserve(cubeData.indices.size() * 8);
+
+	for (const auto index : cubeData.indices) {
+		const auto& vertex = cubeData.vertices.at(index);
+
+		legacyVertices.insert(
+			legacyVertices.end(),
+			{
+				vertex.position.x,
+				vertex.position.y,
+				vertex.position.z,
+
+				vertex.normal.x,
+				vertex.normal.y,
+				vertex.normal.z,
+
+				vertex.uv.x,
+				vertex.uv.y
+			}
+		);
+	}
+
+	Mesh cubeMesh(
+		legacyVertices.data(),
+		legacyVertices.size()
+	);
 
 	if (!cubeMesh.isValid()) {
 		return -1;

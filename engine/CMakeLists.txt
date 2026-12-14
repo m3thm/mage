@@ -15,7 +15,7 @@ add_library(mage_engine STATIC
     include/mage/render/Material.h
     include/mage/render/Light.h
 
-    include/mage/core/Geometry.h
+    
     include/mage/core/Log.h
 
     include/mage/gfx/DebugOutput.h
@@ -49,6 +49,14 @@ add_library(mage_engine STATIC
     src/core/Transform.cpp
     
     include/mage/core/Vertex.h
+    include/mage/core/AABB.h
+    src/core/AABB.cpp
+    
+    include/mage/core/MeshData.h
+    src/core/MeshData.cpp
+    
+    include/mage/core/MeshBuilder.h
+    src/core/MeshBuilder.cpp
 )
 
 target_include_directories(mage_engine PUBLIC
