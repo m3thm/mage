@@ -75,19 +75,54 @@ jobs:
         if: matrix.config == 'Release'
         shell: bash
         run: |
-          name="mage-${{ matrix.os }}"
+          set -euo pipefail
+
+          # Determine platform and architecture
+          case "${{ matrix.os }}" in
+            windows-2025)   platform="windows-x64" ;;
+            ubuntu-24.04)   platform="linux-x64" ;;
+            macos-15)       platform="macos-arm64" ;;
+            macos-15-intel) platform="macos-x64" ;;
+            *) exit 1 ;;
+          esac
+
+          version="v0.2.0"
+          name="mage-$version-$platform"
           runtime="build/sandbox/bin/Release"
 
+          # Include release documentation
+          cp docs/RELEASE_README.md "$runtime/README.md"
+          cp LICENSE.md "$runtime/"
+          cp THIRD_PARTY_NOTICES.md "$runtime/"
+          cp -R licenses "$runtime/"
+
+          # Exclude unused demonstration textures
+          rm -f "$runtime/assets/textures/awesomeface.png"
+          rm -f "$runtime/assets/textures/container.jpg"
+
+          # Verify release documentation
+          test -s "$runtime/README.md"
+          test -s "$runtime/LICENSE.md"
+          test -s "$runtime/THIRD_PARTY_NOTICES.md"
+
+          for license in licenses/*.txt; do
+            test -s "$runtime/$license"
+          done
+
+          # Create compressed package
           mkdir -p dist
 
           tar -czf "dist/$name.tar.gz" \
             -C "$runtime" .
 
+          # Export package name for the upload step
+          echo "PACKAGE_NAME=$name" >> "$GITHUB_ENV"
+
       - name: Upload Release package
         if: matrix.config == 'Release'
         uses: actions/upload-artifact@v7
         with:
-          name: mage-${{ matrix.os }}
-          path: dist/*.tar.gz
+          name: ${{ env.PACKAGE_NAME }}
+          path: dist/${{ env.PACKAGE_NAME }}.tar.gz
           if-no-files-found: error
           retention-days: 30
