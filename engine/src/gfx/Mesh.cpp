@@ -1,5 +1,6 @@
 #include "mage/gfx/Mesh.h"
 #include "mage/core/Log.h"
+#include <mage/core/Vertex.h>
 #include <iostream>
 
 namespace mage {

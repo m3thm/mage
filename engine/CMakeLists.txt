@@ -47,6 +47,8 @@ add_library(mage_engine STATIC
     
     include/mage/core/Transform.h
     src/core/Transform.cpp
+    
+    include/mage/core/Vertex.h
 )
 
 target_include_directories(mage_engine PUBLIC

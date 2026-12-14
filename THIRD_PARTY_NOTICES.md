@@ -102,6 +102,6 @@ The following textures are distributed under CC0 1.0 Universal:
 | File | Source | License |
 |---|---|---|
 | Wood_Crate_001_basecolor.jpg |https://3dtextures.me/2021/02/12/wood-crate-001/| CC0 1.0 |
-| Wood_Crate_001_specular.jpg |https://3dtextures.me/2021/02/12/wood-crate-001/| CC0 1.0 |
+| Wood_Crate_001_roughness.jpg |https://3dtextures.me/2021/02/12/wood-crate-001/| CC0 1.0 |
 
 License: https://creativecommons.org/publicdomain/zero/1.0/
