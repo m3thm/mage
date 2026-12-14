@@ -1,114 +1,90 @@
-#include "mage/render/Camera.h"
+#include <mage/render/Camera.h>
 
 #include <glm/gtc/matrix_transform.hpp>
-#include <algorithm>
-#include <cassert>
+
 #include <cmath>
+#include <stdexcept>
 
 namespace mage {
-	Camera::Camera(const glm::vec3& position) : m_Position(position) {
-	}
+    Camera::Camera(const glm::vec3& position) {
+        m_Pose.setPosition(position);
+    }
 
-	glm::mat4 Camera::getViewMatrix() const {
-		return glm::lookAt(m_Position, m_Position + m_Front, m_Up);
-	}
+    glm::vec3 Camera::getPosition() const {
+        return m_Pose.getPosition();
+    }
 
-	glm::vec3 Camera::getPosition() const {
-		return m_Position;
-	}
+    glm::quat Camera::getRotation() const {
+        return m_Pose.getRotation();
+    }
 
-	float Camera::getFov() const {
-		return m_Fov;
-	}
+    void Camera::setPosition(const glm::vec3& position) {
+        m_Pose.setPosition(position);
+    }
 
-	glm::vec3 Camera::getFront() const
-	{
-		return m_Front;
-	}
+    void Camera::setRotation(const glm::quat& rotation) {
+        m_Pose.setRotation(rotation);
+    }
 
-	glm::mat4 Camera::getProjectionMatrix(float aspectRatio) const {
-		assert(std::isfinite(aspectRatio));
-		assert(aspectRatio > 0.0f);
+    glm::vec3 Camera::getFront() const {
+        return getRotation() * glm::vec3(0.0f, 0.0f, -1.0f);
+    }
 
-		return glm::perspective(glm::radians(m_Fov), aspectRatio, m_NearPlane, m_FarPlane);
-	}
+    glm::vec3 Camera::getRight() const {
+        return getRotation() * glm::vec3(1.0f, 0.0f, 0.0f);
+    }
 
-	float Camera::getNearPlane() const {
-		return m_NearPlane;
-	}
+    glm::vec3 Camera::getUp() const {
+        return getRotation() * glm::vec3(0.0f, 1.0f, 0.0f);
+    }
 
-	float Camera::getFarPlane() const {
-		return m_FarPlane;
-	}
+    glm::mat4 Camera::getViewMatrix() const {
+        const glm::quat inverseOrientation = glm::conjugate(getRotation());
 
-	void Camera::setPosition(const glm::vec3& position) {
-		m_Position = position;
-	}
+        const glm::vec3 inverseTranslation = inverseOrientation * (-getPosition());
 
-	void Camera::setOrientation(const glm::vec3& front, const glm::vec3& upHint) {
-		const float frontLengthSquared = glm::dot(front, front);
+        glm::mat4 worldToCamera = glm::mat4_cast(inverseOrientation);
 
-		const float upLengthSquared = glm::dot(upHint, upHint);
+        worldToCamera[3] = glm::vec4(inverseTranslation, 1.0f);
 
-		constexpr float epsilon = 1e-8f;
+        return worldToCamera;
+    }
 
-		const bool valid = std::isfinite(frontLengthSquared) && std::isfinite(upLengthSquared) && frontLengthSquared > epsilon && upLengthSquared > epsilon;
+    glm::mat4 Camera::getProjectionMatrix(float aspectRatio) const {
+        if (!std::isfinite(aspectRatio) || aspectRatio <= 0.0f) {
+            throw std::invalid_argument("Invalid projection aspect ratio");
+        }
 
-		assert(valid);
+        return glm::perspective(glm::radians(m_VerticalFov), aspectRatio, m_NearDistance, m_FarDistance);
+    }
 
-		if (!valid) {
-			return;
-		}
+    float Camera::getFov() const {
+        return m_VerticalFov;
+    }
 
-		const glm::vec3 forward = glm::normalize(front);
-		const glm::vec3 referenceUp = glm::normalize(upHint);
+    float Camera::getNearPlane() const {
+        return m_NearDistance;
+    }
 
-		const glm::vec3 right = glm::cross(forward, referenceUp);
+    float Camera::getFarPlane() const {
+        return m_FarDistance;
+    }
 
-		const float rightLengthSquared = glm::dot(right, right);
+    void Camera::setFov(float degrees) {
+        if (!std::isfinite(degrees) || degrees <= 0.0f || degrees >= 180.0f) {
+            throw std::invalid_argument("Invalid field of view");
+        }
 
-		assert(rightLengthSquared > epsilon);
+        m_VerticalFov = degrees;
+    }
 
-		if (rightLengthSquared <= epsilon) {
-			return;
-		}
+    void Camera::setClipPlanes(float nearDistance, float farDistance) {
+        if (!std::isfinite(nearDistance) || !std::isfinite(farDistance) || nearDistance <= 0.0f || farDistance <= nearDistance) {
+            throw std::invalid_argument("Invalid clipping range");
+        }
 
-		m_Front = forward;
-		m_Right = glm::normalize(right);
+        m_NearDistance = nearDistance;
+        m_FarDistance = farDistance;
+    }
 
-		m_Up = glm::normalize(glm::cross(m_Right, m_Front));
-	}
-
-	void Camera::setFov(float fov) {
-		const bool valid = std::isfinite(fov) && fov > 0.0f && fov < 180.0f;
-
-		assert(valid);
-
-		if (!valid) {
-			return;
-		}
-
-		m_Fov = fov;
-	}
-
-	glm::vec3 Camera::getRight() const {
-		return m_Right;
-	}
-
-	glm::vec3 Camera::getUp() const {
-		return m_Up;
-	}
-
-	void Camera::setClipPlanes(float nearPlane, float farPlane) {
-		const bool valid = std::isfinite(nearPlane) && std::isfinite(farPlane) && nearPlane > 0.0f && farPlane > nearPlane;
-
-		assert(valid);
-
-		if (!valid) {
-			return;
-		}
-
-		m_NearPlane = nearPlane;
-		m_FarPlane = farPlane;
-	}
 }

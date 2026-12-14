@@ -10,13 +10,14 @@ namespace mage {
         void update(Camera& camera, const Input& input, float deltaTime) const;
 
     private:
-        float m_MovementSpeed = 2.5f;
-        float m_MouseSensitivity = 0.1f;
+        float m_TravelRate = 3.0f;
+        float m_TurnRate = 0.002f;
 
-        void updateOrientation(Camera& camera, const Input& input) const;
-        void updateZoom(Camera& camera, const Input& input) const;
+        void applyPointerRotation(Camera& camera, const Input& input) const;
 
-        void updateMovement(Camera& camera, const Input& input, float deltaTime) const;
+        void applyTranslation(Camera& camera, const Input& input, float deltaTime) const;
+
+        void adjustLens(Camera& camera, const Input& input) const;
     };
 
 }

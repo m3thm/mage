@@ -61,7 +61,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	const auto shaderDir = root / "shaders";
 	const auto textureDir = root / "assets" / "textures";
 
-	Camera camera;
+	Camera camera(glm::vec3(0.0f, 0.0f, 4.0f));
 
 	Shader lightingShader(shaderDir / "lighting.vert", shaderDir / "lighting.frag");
 

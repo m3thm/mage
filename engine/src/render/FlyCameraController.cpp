@@ -6,91 +6,69 @@
 #include <cmath>
 
 namespace mage {
+    void FlyCameraController::applyPointerRotation(Camera& camera, const Input& input) const {
+        const auto pointer = input.getMouseDelta();
+
+        if (pointer.x == 0.0f && pointer.y == 0.0f) {
+            return;
+        }
+
+        const glm::vec3 verticalAxis(0.0f, 1.0f, 0.0f);
+
+        const float elevation = std::asin(std::clamp(glm::dot(camera.getFront(), verticalAxis), -1.0f, 1.0f));
+
+        const float limit = glm::radians(85.0f);
+
+        const float requestedElevation = elevation + pointer.y * m_TurnRate;
+
+        const float elevationChange = std::clamp(requestedElevation, -limit, limit) - elevation;
+
+        const glm::quat headingTurn = glm::angleAxis(-pointer.x * m_TurnRate, verticalAxis);
+
+        const glm::quat elevationTurn = glm::angleAxis(elevationChange, glm::vec3(1.0f, 0.0f, 0.0f));
+
+        camera.setRotation(headingTurn * camera.getRotation() * elevationTurn);
+    }
+
+    void FlyCameraController::applyTranslation(Camera& camera, const Input& input, float deltaTime) const {
+        const glm::vec3 localMotion(
+            static_cast<float>(input.held(Key::D)) -
+            static_cast<float>(input.held(Key::A)),
+            0.0f,
+            static_cast<float>(input.held(Key::S)) -
+            static_cast<float>(input.held(Key::W))
+        );
+
+        const float magnitudeSquared = glm::dot(localMotion, localMotion);
+
+        if (magnitudeSquared == 0.0f) {
+            return;
+        }
+
+        const glm::vec3 worldMotion = camera.getRotation() * glm::normalize(localMotion);
+
+        camera.setPosition(camera.getPosition() + worldMotion * (m_TravelRate * deltaTime));
+    }
+
+    void FlyCameraController::adjustLens(Camera& camera, const Input& input) const {
+        const float scroll = input.getScrollDelta().y;
+
+        if (scroll == 0.0f) {
+            return;
+        }
+
+        constexpr float degreesPerScrollUnit = 2.5f;
+
+        camera.setFov(std::clamp(camera.getFov() - scroll * degreesPerScrollUnit, 25.0f, 70.0f));
+    }
+
     void FlyCameraController::update(Camera& camera, const Input& input, float deltaTime) const {
         if (!input.isFocused()) {
             return;
         }
 
-        updateOrientation(camera, input);
-        updateZoom(camera, input);
-        updateMovement(camera, input, deltaTime);
-    }
-
-    void FlyCameraController::updateOrientation(Camera& camera, const Input& input) const {
-        const auto mouseDelta = input.getMouseDelta();
-
-        if (mouseDelta.x == 0.0f && mouseDelta.y == 0.0f) {
-            return;
-        }
-
-        const glm::vec3 front = camera.getFront();
-
-        const float horizontal = std::hypot(front.x, front.z);
-
-        float yaw = -90.0f;
-
-        if (horizontal > 1e-6f) {
-            yaw = glm::degrees(std::atan2(front.z, front.x));
-        }
-
-        float pitch = glm::degrees(std::atan2(front.y, horizontal));
-
-        yaw += mouseDelta.x * m_MouseSensitivity;
-        pitch += mouseDelta.y * m_MouseSensitivity;
-
-        pitch = std::clamp(pitch, -89.0f, 89.0f);
-
-        const float yawRadians = glm::radians(yaw);
-        const float pitchRadians = glm::radians(pitch);
-
-        glm::vec3 direction;
-
-        direction.x = std::cos(yawRadians) * std::cos(pitchRadians);
-
-        direction.y = std::sin(pitchRadians);
-
-        direction.z = std::sin(yawRadians) * std::cos(pitchRadians);
-
-        camera.setOrientation(direction,glm::vec3(0.0f, 1.0f, 0.0f));
-    }
-
-    void FlyCameraController::updateZoom(Camera& camera, const Input& input) const {
-        const auto scrollDelta = input.getScrollDelta();
-
-        if (scrollDelta.y == 0.0f) {
-            return;
-        }
-
-        const float fov = std::clamp(camera.getFov() - scrollDelta.y, 1.0f, 45.0f);
-        camera.setFov(fov);
-    }
-
-    void FlyCameraController::updateMovement(Camera& camera, const Input& input, float deltaTime) const {
-        float forward = 0.0f;
-        float right = 0.0f;
-
-        if (input.held(Key::W)) {
-            forward += 1.0f;
-        }
-
-        if (input.held(Key::S)) {
-            forward -= 1.0f;
-        }
-
-        if (input.held(Key::A)) {
-            right -= 1.0f;
-        }
-
-        if (input.held(Key::D)) {
-            right += 1.0f;
-        }
-
-        glm::vec3 direction = camera.getFront() * forward + camera.getRight() * right;
-
-        if (glm::dot(direction, direction) > 0.0f) {
-            direction = glm::normalize(direction);
-            const glm::vec3 displacement = direction * m_MovementSpeed * deltaTime;
-            camera.setPosition(camera.getPosition() + displacement);
-        }
+        applyPointerRotation(camera, input);
+        applyTranslation(camera, input, deltaTime);
+        adjustLens(camera, input);
     }
 }

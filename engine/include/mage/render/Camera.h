@@ -1,43 +1,41 @@
 #pragma once
 
-#include <glm/glm.hpp>
+#include <mage/core/Transform.h>
 
 namespace mage {
 
     class Camera {
     public:
-        explicit Camera(const glm::vec3& position = glm::vec3(0.0f, 0.0f, 3.0f));
+        explicit Camera(
+            const glm::vec3& position = glm::vec3(0.0f)
+        );
 
         glm::mat4 getViewMatrix() const;
         glm::mat4 getProjectionMatrix(float aspectRatio) const;
 
         glm::vec3 getPosition() const;
+        glm::quat getRotation() const;
+
         glm::vec3 getFront() const;
         glm::vec3 getRight() const;
         glm::vec3 getUp() const;
+
+        void setPosition(const glm::vec3& position);
+        void setRotation(const glm::quat& rotation);
 
         float getFov() const;
         float getNearPlane() const;
         float getFarPlane() const;
 
-        void setPosition(const glm::vec3& position);
-
-        void setOrientation(const glm::vec3& front, const glm::vec3& upHint);
-
-        void setFov(float fov);
-
-        void setClipPlanes(float nearPlane, float farPlane);
+        void setFov(float degrees);
+        void setClipPlanes(float nearDistance, float farDistance);
 
     private:
-        glm::vec3 m_Position;
+        Transform m_Pose;
 
-        glm::vec3 m_Front{ 0.0f, 0.0f, -1.0f };
-        glm::vec3 m_Right{ 1.0f, 0.0f, 0.0f };
-        glm::vec3 m_Up{ 0.0f, 1.0f, 0.0f };
-
-        float m_Fov = 45.0f;
-        float m_NearPlane = 0.1f;
-        float m_FarPlane = 100.0f;
+        float m_VerticalFov = 50.0f;
+        float m_NearDistance = 0.05f;
+        float m_FarDistance = 150.0f;
     };
 
 }
