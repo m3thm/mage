@@ -1,0 +1,72 @@
+name: Cross-platform build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.os }} / ${{ matrix.config }}
+
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        os:
+          - windows-2025
+          - ubuntu-24.04
+          - macos-15
+          - macos-15-intel
+
+        config:
+          - Debug
+          - Release
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            cmake \
+            pkg-config \
+            libgl1-mesa-dev \
+            xorg-dev \
+            libwayland-dev \
+            libxkbcommon-dev \
+            wayland-protocols \
+            extra-cmake-modules
+
+      - name: Configure CMake
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=${{ matrix.config }}
+
+      - name: Build Mage
+        run: >
+          cmake --build build
+          --config ${{ matrix.config }}
+          --parallel
+
+      - name: Verify runtime assets
+        shell: bash
+        run: |
+          runtime="build/sandbox/bin/${{ matrix.config }}"
+
+          test -f "$runtime/shaders/lighting.vert"
+          test -f "$runtime/shaders/lighting.frag"
+          test -f "$runtime/shaders/lamp.vert"
+          test -f "$runtime/shaders/lamp.frag"
+          test -f "$runtime/assets/textures/container2.png"
+          test -f "$runtime/assets/textures/container2_specular.png"

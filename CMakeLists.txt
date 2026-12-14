@@ -22,6 +22,10 @@ target_include_directories(glad PUBLIC
     external/glad/include
 )
 
+if(CMAKE_DL_LIBS)
+    target_link_libraries(glad PRIVATE ${CMAKE_DL_LIBS})
+endif()
+
 # OpenGL
 find_package(OpenGL REQUIRED)
 
