@@ -35,6 +35,12 @@ add_library(mage_engine STATIC
 
     include/mage/render/FlyCameraController.h
     src/render/FlyCameraController.cpp
+ 
+    include/mage/core/Application.h
+    src/core/Application.cpp
+    
+    include/mage/gfx/FrameCommands.h
+    src/gfx/FrameCommands.cpp
 )
 
 target_include_directories(mage_engine PUBLIC
