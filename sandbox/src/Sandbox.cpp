@@ -82,8 +82,8 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	}
 
 	// load the maps. Texture owns the GPU resource and frees it on scope exit.
-	Texture diffuseMap(textureDir / "container2.png");
-	Texture specularMap(textureDir / "container2_specular.png");
+	Texture diffuseMap(textureDir / "Wood_Crate_001_basecolor.jpg");
+	Texture specularMap(textureDir / "Wood_Crate_001_specular.jpg");
 
 	if (!diffuseMap.isValid() || !specularMap.isValid()) {
 		return -1;

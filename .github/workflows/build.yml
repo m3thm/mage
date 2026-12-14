@@ -68,8 +68,8 @@ jobs:
           test -f "$runtime/shaders/lighting.frag"
           test -f "$runtime/shaders/lamp.vert"
           test -f "$runtime/shaders/lamp.frag"
-          test -f "$runtime/assets/textures/container2.png"
-          test -f "$runtime/assets/textures/container2_specular.png"
+          test -f "$runtime/assets/textures/Wood_Crate_001_basecolor.jpg"
+          test -f "$runtime/assets/textures/Wood_Crate_001_specular.jpg"
 
       - name: Package Release build
         if: matrix.config == 'Release'
@@ -95,10 +95,6 @@ jobs:
           cp LICENSE.md "$runtime/"
           cp THIRD_PARTY_NOTICES.md "$runtime/"
           cp -R licenses "$runtime/"
-
-          # Exclude unused demonstration textures
-          rm -f "$runtime/assets/textures/awesomeface.png"
-          rm -f "$runtime/assets/textures/container.jpg"
 
           # Verify release documentation
           test -s "$runtime/README.md"
