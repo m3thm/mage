@@ -2,7 +2,7 @@
 #include <mage/core/Application.h>
 #include <mage/core/Input.h>
 #include <mage/core/Window.h>
-#include <mage/gfx/Shader.h>
+#include <mage/gfx/ShaderProgram.h>
 #include <mage/gfx/GpuMesh.h>
 #include <mage/gfx/Texture.h>
 #include <mage/gfx/FrameCommands.h>
@@ -23,7 +23,7 @@
 #include <cmath>
 
 using mage::Camera;
-using mage::Shader;
+using mage::ShaderProgram;
 using mage::GpuMesh;
 using mage::Texture;
 using mage::Material;
@@ -65,13 +65,13 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 	Camera camera(glm::vec3(0.0f, 0.0f, 4.0f));
 
-	Shader lightingShader(shaderDir / "lighting.vert", shaderDir / "lighting.frag");
+	auto lightingShader = ShaderProgram::fromFiles(shaderDir / "lighting.vert", shaderDir / "lighting.frag");
 
 	if (!lightingShader.isValid()) {
 		return -1;
 	}
 
-	Shader lampShader(shaderDir / "lamp.vert", shaderDir / "lamp.frag");
+	auto lampShader = ShaderProgram::fromFiles(shaderDir / "lamp.vert", shaderDir / "lamp.frag");
 
 	if (!lampShader.isValid()) {
 		return -1;
@@ -262,13 +262,13 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 			// Exclude it from the active count when switched off.
 			const std::size_t activeLightCount = lights.size() - (flashlightEnabled ? 0 : 1);
 
-			lightingShader.use();
+			lightingShader.activate();
 
 			// Upload shared material properties.
 			container.upload(lightingShader, "uMaterial");
 
 			// Tell the shader how many lights to evaluate.
-			lightingShader.setInt("uLightCount", static_cast<int>(activeLightCount));
+			lightingShader.write("uLightCount", static_cast<int>(activeLightCount));
 
 			// Upload every active light.
 			for (std::size_t i = 0; i < activeLightCount; ++i)
@@ -276,11 +276,11 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 				lights[i].upload(lightingShader, "uLights[" + std::to_string(i) + "]");
 			}
 
-			lightingShader.setVec3("uViewPos", camera.getPosition());
+			lightingShader.write("uViewPos", camera.getPosition());
 
 			// Camera matrices are shared by all objects.
-			lightingShader.setMat4("uView", view);
-			lightingShader.setMat4("uProjection", projection);
+			lightingShader.write("uView", view);
+			lightingShader.write("uProjection", projection);
 
 			// Draw each instance of the cube mesh.
 			for (std::size_t i = 0;
@@ -297,19 +297,19 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 				glm::mat3 normalMatrix = glm::transpose(glm::inverse(glm::mat3(model)));
 
-				lightingShader.setMat4("uModel", model);
+				lightingShader.write("uModel", model);
 
-				lightingShader.setMat3("uNormalMatrix", normalMatrix);
+				lightingShader.write("uNormalMatrix", normalMatrix);
 
 				cubeMesh.drawSubmesh(0);
 			}
 
 			// Render visual markers for the point lights.
-			lampShader.use();
+			lampShader.activate();
 
 			// These matrices are shared by all lamp instances.
-			lampShader.setMat4("uView", view);
-			lampShader.setMat4("uProjection", projection);
+			lampShader.write("uView", view);
+			lampShader.write("uProjection", projection);
 
 			for (std::size_t i = 0; i < activeLightCount; ++i)
 			{
@@ -321,11 +321,11 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 					continue;
 				}
 
-				lampShader.setVec3("uLightColor", light.diffuse);
+				lampShader.write("uLightColor", light.diffuse);
 				glm::mat4 lampModel(1.0f);
 				lampModel = glm::translate(lampModel, light.position);
 				lampModel = glm::scale(lampModel, glm::vec3(0.2f));
-				lampShader.setMat4("uModel", lampModel);
+				lampShader.write("uModel", lampModel);
 				cubeMesh.drawSubmesh(0);
 			}
 

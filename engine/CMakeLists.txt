@@ -1,5 +1,5 @@
 add_library(mage_engine STATIC
-    src/gfx/Shader.cpp
+    
     
     src/gfx/Texture.cpp
 
@@ -7,7 +7,7 @@ add_library(mage_engine STATIC
 
     src/assets/stb_image.cpp
 
-    include/mage/gfx/Shader.h
+    
     
     include/mage/gfx/Texture.h
 
@@ -60,6 +60,9 @@ add_library(mage_engine STATIC
     
     include/mage/gfx/GpuMesh.h
     src/gfx/GpuMesh.cpp
+    
+    include/mage/gfx/ShaderProgram.h
+    src/gfx/ShaderProgram.cpp
 )
 
 target_include_directories(mage_engine PUBLIC

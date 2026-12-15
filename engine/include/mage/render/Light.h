@@ -1,6 +1,6 @@
 #pragma once
 
-#include "mage/gfx/Shader.h"
+#include "mage/gfx/ShaderProgram.h"
 #include <glm/glm.hpp>
 #include <string>
 #include <cassert>
@@ -34,7 +34,7 @@ namespace mage {
 
 		// uploads every field into a GLSL struct uniform called 'name'.
 		// the shader must already be in use (Shader::use()).
-		void upload(const Shader& shader, const std::string& name) const {
+		void upload(const ShaderProgram& shader, const std::string& name) const {
 			if (type == LightType::Directional || type == LightType::Spot) {
 				const float directionLengthSquared = glm::dot(direction, direction);
 				assert(std::isfinite(directionLengthSquared) && directionLengthSquared > 0.0f);
@@ -56,22 +56,22 @@ namespace mage {
 				assert(glm::cos(glm::radians(innerAngle)) > glm::cos(glm::radians(outerAngle)));
 			}
 
-			shader.setInt(name + ".type", static_cast<int>(type));
+			shader.write(name + ".type", static_cast<int>(type));
 
-			shader.setVec3(name + ".position", position);
-			shader.setVec3(name + ".direction", direction);
+			shader.write(name + ".position", position);
+			shader.write(name + ".direction", direction);
 
-			shader.setVec3(name + ".ambient", ambient);
-			shader.setVec3(name + ".diffuse", diffuse);
-			shader.setVec3(name + ".specular", specular);
+			shader.write(name + ".ambient", ambient);
+			shader.write(name + ".diffuse", diffuse);
+			shader.write(name + ".specular", specular);
 
-			shader.setFloat(name + ".constant", constant);
-			shader.setFloat(name + ".linear", linear);
-			shader.setFloat(name + ".quadratic", quadratic);
+			shader.write(name + ".constant", constant);
+			shader.write(name + ".linear", linear);
+			shader.write(name + ".quadratic", quadratic);
 
-			shader.setFloat(name + ".cutOff", glm::cos(glm::radians(innerAngle)));
+			shader.write(name + ".cutOff", glm::cos(glm::radians(innerAngle)));
 
-			shader.setFloat(name + ".outerCutOff", glm::cos(glm::radians(outerAngle)));
+			shader.write(name + ".outerCutOff", glm::cos(glm::radians(outerAngle)));
 		}
 	};
 }

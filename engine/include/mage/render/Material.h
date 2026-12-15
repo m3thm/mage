@@ -1,6 +1,6 @@
 #pragma once
 
-#include "mage/gfx/Shader.h"
+#include <mage/gfx/ShaderProgram.h>
 #include "mage/gfx/Texture.h"
 #include <string>
 #include <cassert>
@@ -16,13 +16,13 @@ namespace mage {
             assert(std::isfinite(shininess) && shininess > 0.0f);
         }
 
-        void upload(const Shader& shader, const std::string& name) const {
+        void upload(const ShaderProgram& shader, const std::string& name) const {
             m_Diffuse->bind(0);
             m_Specular->bind(1);
 
-            shader.setInt(name + ".diffuse", 0);
-            shader.setInt(name + ".specular", 1);
-            shader.setFloat(name + ".shininess", m_Shininess);
+            shader.write(name + ".diffuse", 0);
+            shader.write(name + ".specular", 1);
+            shader.write(name + ".shininess", m_Shininess);
         }
 
     private:
