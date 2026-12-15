@@ -3,7 +3,7 @@
 #include <mage/core/Input.h>
 #include <mage/core/Window.h>
 #include <mage/gfx/Shader.h>
-#include <mage/gfx/Mesh.h>
+#include <mage/gfx/GpuMesh.h>
 #include <mage/gfx/Texture.h>
 #include <mage/gfx/FrameCommands.h>
 #include <mage/gfx/DebugOutput.h>
@@ -24,7 +24,7 @@
 
 using mage::Camera;
 using mage::Shader;
-using mage::Mesh;
+using mage::GpuMesh;
 using mage::Texture;
 using mage::Material;
 using mage::Light;
@@ -124,34 +124,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 #endif
 
-	std::vector<float> legacyVertices;
-
-	legacyVertices.reserve(cubeData.indices.size() * 8);
-
-	for (const auto index : cubeData.indices) {
-		const auto& vertex = cubeData.vertices.at(index);
-
-		legacyVertices.insert(
-			legacyVertices.end(),
-			{
-				vertex.position.x,
-				vertex.position.y,
-				vertex.position.z,
-
-				vertex.normal.x,
-				vertex.normal.y,
-				vertex.normal.z,
-
-				vertex.uv.x,
-				vertex.uv.y
-			}
-		);
-	}
-
-	Mesh cubeMesh(
-		legacyVertices.data(),
-		legacyVertices.size()
-	);
+	GpuMesh cubeMesh(cubeData);
 
 	if (!cubeMesh.isValid()) {
 		return -1;
@@ -328,7 +301,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 				lightingShader.setMat3("uNormalMatrix", normalMatrix);
 
-				cubeMesh.draw();
+				cubeMesh.drawSubmesh(0);
 			}
 
 			// Render visual markers for the point lights.
@@ -353,7 +326,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 				lampModel = glm::translate(lampModel, light.position);
 				lampModel = glm::scale(lampModel, glm::vec3(0.2f));
 				lampShader.setMat4("uModel", lampModel);
-				cubeMesh.draw();
+				cubeMesh.drawSubmesh(0);
 			}
 
 			if (!debugOutputEnabled) {

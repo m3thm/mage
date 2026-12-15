@@ -1,6 +1,6 @@
 add_library(mage_engine STATIC
     src/gfx/Shader.cpp
-    src/gfx/Mesh.cpp
+    
     src/gfx/Texture.cpp
 
     src/render/Camera.cpp
@@ -8,7 +8,7 @@ add_library(mage_engine STATIC
     src/assets/stb_image.cpp
 
     include/mage/gfx/Shader.h
-    include/mage/gfx/Mesh.h
+    
     include/mage/gfx/Texture.h
 
     include/mage/render/Camera.h
@@ -57,6 +57,9 @@ add_library(mage_engine STATIC
     
     include/mage/core/MeshBuilder.h
     src/core/MeshBuilder.cpp
+    
+    include/mage/gfx/GpuMesh.h
+    src/gfx/GpuMesh.cpp
 )
 
 target_include_directories(mage_engine PUBLIC
