@@ -2,10 +2,16 @@ name: Cross-platform build
 
 on:
   push:
-  pull_request:
+    branches:
+      - main
+    tags:
+      - 'v*'
 
-permissions:
-  contents: read
+  pull_request:
+    branches:
+      - main
+
+  workflow_dispatch:
 
 jobs:
   build:
@@ -86,7 +92,7 @@ jobs:
             *) exit 1 ;;
           esac
 
-          version="v0.2.0"
+          version="$GITHUB_REF_NAME"
           name="mage-$version-$platform"
           runtime="build/sandbox/bin/Release"
 
@@ -121,4 +127,4 @@ jobs:
           name: ${{ env.PACKAGE_NAME }}
           path: dist/${{ env.PACKAGE_NAME }}.tar.gz
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7

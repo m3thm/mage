@@ -168,6 +168,10 @@ namespace mage {
         m_Submeshes.swap(other.m_Submeshes);
     }
 
+    GpuMesh::GpuMesh(GpuMesh&& other) noexcept {
+        takeOwnership(other);
+    }
+
     GpuMesh& GpuMesh::operator=(GpuMesh&& other) noexcept {
         if (this != &other) {
             release();
