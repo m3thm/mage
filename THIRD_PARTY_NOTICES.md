@@ -1,106 +1,49 @@
 # Third-Party Notices
 
-mage incorporates third-party software, educational resources, and demonstration assets.
-All third-party materials remain the property of their respective copyright holders and are subject to their original license terms.
+Mage includes third-party software, educational material and assets. These remain the property of their copyright holders and subject to their original license terms.
 
-## GLFW
+## Libraries
 
-Cross-platform window creation, OpenGL context management, and input handling.
+### [GLFW](https://github.com/glfw/glfw)
 
 Copyright © 2002–2006 Marcus Geelnard  
-Copyright © 2006–2019 Camilla Löwy
+Copyright © 2006–2019 Camilla Löwy  
+License: [zlib](licenses/GLFW.txt)
 
-- Website: https://www.glfw.org/
-- Repository: https://github.com/glfw/glfw
-- License: zlib
-- License file: [licenses/GLFW.txt](licenses/GLFW.txt)
+### [GLAD](https://github.com/Dav1dde/glad)
 
-## GLAD
+Loader generated with GLAD 0.1.36 (OpenGL 3.3 Core, GL_KHR_debug).  
+Generator copyright © 2013–2021 David Herberth.  
+Licenses ([details](licenses/GLAD.txt)): generator MIT; generated loader [CC0 1.0](licenses/CC0-1.0.txt), selected from the upstream alternatives. The underlying Khronos specifications are licensed separately.
 
-OpenGL function loader generated using GLAD 0.1.36 for OpenGL 3.3 Core, including the GL_KHR_debug extension.
+### [Khronos Group](https://www.khronos.org/)
 
-GLAD generator copyright © 2013–2021 David Herberth.
+OpenGL specifications, declarations and platform definitions used by the GLAD loader ([OpenGL](https://github.com/KhronosGroup/OpenGL-Registry) and [EGL](https://github.com/KhronosGroup/EGL-Registry) registries).  
+Copyright © The Khronos Group Inc.  
+Licenses: [Apache 2.0](licenses/APACHE-2.0.txt) for relevant registry specifications; [original permissive license](licenses/KHRONOS.txt) for `khrplatform.h`.
 
-- Repository: https://github.com/Dav1dde/glad
-- Generator license: MIT
-- Generated loader: CC0 1.0 Universal, selected from the upstream licensing alternatives
-- License file: [licenses/GLAD.txt](licenses/GLAD.txt)
-- CC0 legal text: [licenses/CC0-1.0.txt](licenses/CC0-1.0.txt)
+### [GLM](https://github.com/g-truc/glm)
 
-The generated loader is based on Khronos API specifications, which carry separate licensing terms.
+Copyright © 2005 – G-Truc Creation.  
+License: [MIT](licenses/GLM.txt), selected from the upstream dual license.
 
-## Khronos Group
+### [stb_image](https://github.com/nothings/stb)
 
-OpenGL API specifications, declarations, and platform definitions used by the generated GLAD loader.
-
-Copyright © The Khronos Group Inc.
-
-- Website: https://www.khronos.org/
-- OpenGL Registry: https://github.com/KhronosGroup/OpenGL-Registry
-- EGL Registry: https://github.com/KhronosGroup/EGL-Registry
-- Licenses: Apache License 2.0 for relevant registry specifications and the original permissive license applicable to khrplatform.h
-- License files: [licenses/APACHE-2.0.txt](licenses/APACHE-2.0.txt), [licenses/KHRONOS.txt](licenses/KHRONOS.txt)
-
-## GLM — OpenGL Mathematics
-
-Mathematics library used for vectors, matrices, transformations, and camera calculations.
-
-Copyright © 2005 – G-Truc Creation.
-
-- Repository: https://github.com/g-truc/glm
-- License: MIT, selected from the upstream dual-license alternatives
-- License file: [licenses/GLM.txt](licenses/GLM.txt)
-
-## stb_image
-
-Image decoding library used for loading texture data.
-
-Copyright © 2017 Sean Barrett and contributors.
-
-- Repository: https://github.com/nothings/stb
-- License: MIT, selected from the upstream dual-license alternatives
-- License file: [licenses/STB_IMAGE.txt](licenses/STB_IMAGE.txt)
+Copyright © 2017 Sean Barrett and contributors.  
+License: [MIT](licenses/STB_IMAGE.txt), selected from the upstream dual license.
 
 ## LearnOpenGL
 
-Mage began as a graphics programming learning project following the LearnOpenGL tutorials by Joey de Vries.
+Mage began by following the [LearnOpenGL](https://learnopengl.com/) tutorials by [Joey de Vries](https://joeydevries.com/) ([@JoeyDeVriez](https://twitter.com/JoeyDeVriez)).  
+Copyright © Joey de Vries. [Source](https://github.com/JoeyDeVries/LearnOpenGL) · [Licensing information](https://learnopengl.com/About)
 
-Copyright © Joey de Vries.
+- Code samples: [CC BY-NC 4.0](licenses/CC-BY-NC-4.0.txt), unless otherwise specified
+- Images and videos authored and licensed by LearnOpenGL: [CC BY 4.0](licenses/CC-BY-4.0.txt)
 
-- Website: https://learnopengl.com/
-- Source repository: https://github.com/JoeyDeVries/LearnOpenGL
-- Author: Joey de Vries
-- Author website: https://joeydevries.com/
-- Author social profile: https://twitter.com/JoeyDeVriez
-- Licensing information: https://learnopengl.com/About
+Mage adapts tutorial material on [initialization](https://learnopengl.com/Getting-started/Hello-Window), geometry, shaders, [camera math](https://learnopengl.com/Getting-started/Camera), materials, [textures](https://learnopengl.com/Getting-started/Textures) and [lighting](https://learnopengl.com/Lighting/Multiple-lights) ([lighting maps](https://learnopengl.com/Lighting/Lighting-maps)). It has been modified and reorganized, adding resource-owning abstractions, platform infrastructure, an independent application lifecycle and cross-platform builds.
 
-LearnOpenGL code samples are licensed under CC BY-NC 4.0 unless otherwise specified.
-
-Images and videos authored and licensed by LearnOpenGL are made available under CC BY 4.0.
-
-Mage incorporates adapted tutorial material relating to OpenGL initialization, geometry, shaders, camera mathematics, materials, textures, and lighting.
-
-This material has been modified and reorganized as part of Mage's development, including the introduction of resource-owning abstractions, platform infrastructure, an independent application lifecycle, and cross-platform build support.
-
-Relevant tutorial references:
-
-- Getting Started: https://learnopengl.com/Getting-started/Hello-Window
-- Textures: https://learnopengl.com/Getting-started/Textures
-- Camera: https://learnopengl.com/Getting-started/Camera
-- Lighting Maps: https://learnopengl.com/Lighting/Lighting-maps
-- Multiple Lights: https://learnopengl.com/Lighting/Multiple-lights
-
-License texts:
-
-- [licenses/CC-BY-NC-4.0.txt](licenses/CC-BY-NC-4.0.txt)
-- [licenses/CC-BY-4.0.txt](licenses/CC-BY-4.0.txt)
+As of v0.3.0, transformations, camera orientation, procedural geometry, indexed meshes, shader and texture ownership, image decoding and resource management have independent implementations. Some tutorial-derived material remains, particularly in lighting shaders, materials, light uniform uploads, the sandbox scene and rendering logic. Attribution and license requirements are retained while it is replaced.
 
 ## Demonstration Textures
 
-The following textures are distributed under CC0 1.0 Universal:
-
-| File | Source | License |
-|---|---|---|
-| Wood_Crate_001_basecolor.jpg |https://3dtextures.me/2021/02/12/wood-crate-001/| CC0 1.0 |
-
-License: https://creativecommons.org/publicdomain/zero/1.0/
+[`Wood_Crate_001_basecolor.jpg`](https://3dtextures.me/2021/02/12/wood-crate-001/): [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)

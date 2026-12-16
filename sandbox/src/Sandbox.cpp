@@ -23,6 +23,7 @@
 #include <array>
 #include <string>
 #include <cmath>
+#include <utility>
 
 using mage::Camera;
 using mage::ShaderProgram;
