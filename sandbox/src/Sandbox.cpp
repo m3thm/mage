@@ -13,6 +13,7 @@
 #include <mage/render/Material.h>
 #include <mage/render/Light.h>
 #include <mage/core/MeshBuilder.h>
+#include <mage/core/ResourcePool.h>
 #include <vector>
 #include <cassert>
 #include <glm/glm.hpp>
@@ -37,6 +38,7 @@ using mage::Vertex;
 using mage::GpuTexture;
 using mage::TextureData;
 using mage::TextureEncoding;
+using mage::ResourcePool;
 
 namespace ImageLoader = mage::ImageLoader;
 
@@ -121,11 +123,16 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 #endif
 
-	GpuMesh cubeMesh(cubeData);
+	mage::ResourcePool<GpuMesh, mage::MeshTag> meshPool;
 
-	if (!cubeMesh.isValid()) {
+	GpuMesh uploadedMesh(cubeData);
+
+	if (!uploadedMesh.isValid()) {
 		return -1;
 	}
+
+	const mage::MeshHandle cubeHandle =
+		meshPool.add(std::move(uploadedMesh));
 
 	// load the maps. Texture owns the GPU resource and frees it on scope exit.
 	GpuTexture diffuseMap(ImageLoader::loadRGBA8(
@@ -246,6 +253,13 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 			},
 
 		[&](mage::FramebufferSize size) {
+			const GpuMesh* cubeMesh = meshPool.get(cubeHandle);
+
+			assert(cubeMesh != nullptr);
+
+			if (!cubeMesh) {
+				return;
+			}
 
 			const int width = size.width;
 			const int height = size.height;
@@ -300,7 +314,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 				lightingShader.write("uModel", model);
 				lightingShader.write("uNormalMatrix", normalMatrix);
 
-				cubeMesh.drawSubmesh(0);
+				cubeMesh->drawSubmesh(0);
 			}
 
 			// Render visual markers for the point lights.
@@ -324,7 +338,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 				lampModel = glm::translate(lampModel, light.position);
 				lampModel = glm::scale(lampModel, glm::vec3(0.2f));
 				lampShader.write("uModel", lampModel);
-				cubeMesh.drawSubmesh(0);
+				cubeMesh->drawSubmesh(0);
 			}
 
 			if (!debugOutputEnabled) {

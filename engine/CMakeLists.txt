@@ -72,6 +72,9 @@ add_library(mage_engine STATIC
     
     include/mage/gfx/GpuTexture.h
     src/gfx/GpuTexture.cpp
+    
+    include/mage/core/Handle.h
+    include/mage/core/ResourcePool.h
 )
 
 target_include_directories(mage_engine PUBLIC
