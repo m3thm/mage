@@ -10,7 +10,7 @@
 #include <mage/gfx/DebugOutput.h>
 #include <mage/render/Camera.h>
 #include <mage/render/FlyCameraController.h>
-#include <mage/render/Material.h>
+#include "LegacyMaterial.h"
 #include <mage/render/Light.h>
 #include <mage/core/MeshBuilder.h>
 #include <mage/core/ResourcePool.h>
@@ -31,7 +31,7 @@
 using mage::Camera;
 using mage::ShaderProgram;
 using mage::GpuMesh;
-using mage::Material;
+using mage::LegacyMaterial;
 using mage::Light;
 using mage::LightType;
 using mage::Input;
@@ -163,7 +163,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 		return -1;
 	}
 
-	const Material container{ diffuseMap, specularMap, 32.0f };
+	const LegacyMaterial container{ diffuseMap, specularMap, 32.0f };
 
 	const glm::vec3 cubePositions[] = {
 	{ 0.0f,  0.0f,   0.0f },

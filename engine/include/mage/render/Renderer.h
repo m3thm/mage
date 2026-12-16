@@ -6,6 +6,7 @@
 #include <mage/gfx/GpuMesh.h>
 #include <mage/gfx/GpuTexture.h>
 #include <mage/gfx/ShaderProgram.h>
+#include <mage/render/Material.h>
 
 #include <filesystem>
 
@@ -37,10 +38,22 @@ namespace mage {
         bool isAlive(TextureHandle handle) const noexcept;
         bool isAlive(ShaderHandle handle) const noexcept;
 
+        MaterialHandle createMaterial(const MaterialDesc& desc);
+
+        void destroy(MaterialHandle handle) noexcept;
+        bool isAlive(MaterialHandle handle) const noexcept;
+        bool isMaterialReady(MaterialHandle handle) const noexcept;
+
     private:
         ResourcePool<GpuMesh, MeshTag> m_Meshes;
         ResourcePool<GpuTexture, TextureTag> m_Textures;
         ResourcePool<ShaderProgram, ShaderTag> m_Shaders;
+        ResourcePool<Material, MaterialTag> m_Materials;
+
+        MaterialTextures m_DefaultTextures{};
+
+        bool createDefaultTextures();
+        bool materialResourcesAlive(const MaterialDesc& desc) const noexcept;
 
         bool m_Initialized = false;
     };

@@ -3,7 +3,6 @@ add_library(mage_engine STATIC
     src/assets/stb_image.cpp
 
     include/mage/render/Camera.h
-    include/mage/render/Material.h
     include/mage/render/Light.h
 
     include/mage/core/Log.h
@@ -68,6 +67,9 @@ add_library(mage_engine STATIC
 
     include/mage/render/Renderer.h
     src/render/Renderer.cpp
+    
+    include/mage/gfx/RenderState.h
+    include/mage/render/Material.h
 )
 
 target_include_directories(mage_engine PUBLIC

@@ -2,6 +2,7 @@
 #include <mage/core/Log.h>
 
 #include <utility>
+#include <cmath>
 
 namespace mage {
 
@@ -17,6 +18,20 @@ namespace mage {
 
         m_Initialized = true;
 
+        try {
+            if (!createDefaultTextures()) {
+                Log::error("Failed to create default textures");
+
+                shutdown();
+
+                return false;
+            }
+        }
+        catch (...) {
+            shutdown();
+            throw;
+        }
+
         return true;
     }
 
@@ -24,6 +39,10 @@ namespace mage {
         if (!m_Initialized) {
             return;
         }
+
+        m_Materials.clear();
+
+        m_DefaultTextures = {};
 
         m_Shaders.clear();
         m_Textures.clear();
@@ -99,5 +118,115 @@ namespace mage {
 
     bool Renderer::isAlive(ShaderHandle handle) const noexcept {
         return m_Shaders.contains(handle);
+    }
+
+    MaterialHandle Renderer::createMaterial(const MaterialDesc& desc) {
+        if (!m_Initialized) {
+            Log::error("Renderer is not initialized");
+            return {};
+        }
+
+        if (desc.state.blend != BlendMode::Opaque) {
+            Log::error("Only opaque materials are supported");
+
+            return {};
+        }
+
+        if (!std::isfinite(desc.params.specularStrength) ||
+            desc.params.specularStrength < 0.0f ||
+            !std::isfinite(desc.params.shininess) ||
+            desc.params.shininess <= 0.0f) {
+
+            Log::error("Invalid material parameters");
+
+            return {};
+        }
+
+        Material resource{ desc };
+
+        for (std::size_t i = 0; i < resource.desc.textures.size(); ++i) {
+
+            auto& texture = resource.desc.textures[i];
+
+            if (!texture.valid()) {
+                texture = m_DefaultTextures[i];
+            }
+        }
+
+        if (!materialResourcesAlive(resource.desc)) {
+            Log::error("Material references invalid resources");
+
+            return {};
+        }
+
+        return m_Materials.add(std::move(resource));
+    }
+
+    bool Renderer::createDefaultTextures() {
+        TextureData data;
+
+        data.width = 1;
+        data.height = 1;
+
+        data.pixels = { 255, 255, 255, 255 };
+        data.encoding = TextureEncoding::SRGB;
+
+        const auto whiteColor = createTexture(data);
+
+        if (!whiteColor.valid()) {
+            return false;
+        }
+
+        data.encoding = TextureEncoding::Linear;
+
+        const auto whiteData = createTexture(data);
+
+        if (!whiteData.valid()) {
+            return false;
+        }
+
+        data.pixels = { 128, 128, 255, 255 };
+
+        const auto flatNormal = createTexture(data);
+
+        if (!flatNormal.valid()) {
+            return false;
+        }
+
+        m_DefaultTextures = { whiteColor, flatNormal, whiteData, whiteData, whiteColor };
+
+        return true;
+    }
+
+    bool Renderer::materialResourcesAlive(const MaterialDesc& desc) const noexcept {
+        if (!m_Shaders.contains(desc.shader)) {
+            return false;
+        }
+
+        for (const auto texture : desc.textures) {
+            if (!m_Textures.contains(texture)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    void Renderer::destroy(MaterialHandle handle) noexcept {
+        m_Materials.remove(handle);
+    }
+
+    bool Renderer::isAlive(MaterialHandle handle) const noexcept {
+        return m_Materials.contains(handle);
+    }
+
+    bool Renderer::isMaterialReady(MaterialHandle handle) const noexcept {
+        const auto* material = m_Materials.get(handle);
+
+        if (!material) {
+            return false;
+        }
+
+        return materialResourcesAlive(material->desc);
     }
 }
