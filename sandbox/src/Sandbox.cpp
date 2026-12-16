@@ -4,7 +4,8 @@
 #include <mage/core/Window.h>
 #include <mage/gfx/ShaderProgram.h>
 #include <mage/gfx/GpuMesh.h>
-#include <mage/gfx/Texture.h>
+#include <mage/gfx/GpuTexture.h>
+#include <mage/assets/ImageLoader.h>
 #include <mage/gfx/FrameCommands.h>
 #include <mage/gfx/DebugOutput.h>
 #include <mage/render/Camera.h>
@@ -25,7 +26,6 @@
 using mage::Camera;
 using mage::ShaderProgram;
 using mage::GpuMesh;
-using mage::Texture;
 using mage::Material;
 using mage::Light;
 using mage::LightType;
@@ -34,6 +34,11 @@ using mage::Key;
 using mage::Window;
 using mage::FlyCameraController;
 using mage::Vertex;
+using mage::GpuTexture;
+using mage::TextureData;
+using mage::TextureEncoding;
+
+namespace ImageLoader = mage::ImageLoader;
 
 // handle keyboard input
 static void processInput(Window& window, const Input& input, bool& flashlightEnabled) {
@@ -90,13 +95,8 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 	assert(cubeData.bounds.isValid());
 
-	assert(glm::length(
-		cubeData.bounds.minimum - glm::vec3(-0.5f)
-	) < 1e-5f);
-
-	assert(glm::length(
-		cubeData.bounds.maximum - glm::vec3(0.5f)
-	) < 1e-5f);
+	assert(glm::length(cubeData.bounds.minimum - glm::vec3(-0.5f)) < 1e-5f);
+	assert(glm::length(cubeData.bounds.maximum - glm::vec3(0.5f)) < 1e-5f);
 
 	for (std::size_t i = 0;
 		i < cubeData.indices.size();
@@ -105,10 +105,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 		const Vertex& a = cubeData.vertices.at(cubeData.indices[i]);
 		const Vertex& b = cubeData.vertices.at(cubeData.indices[i + 1]);
 		const Vertex& c = cubeData.vertices.at(cubeData.indices[i + 2]);
-		const glm::vec3 geometricNormal = glm::cross(
-				b.position - a.position,
-				c.position - a.position
-			);
+		const glm::vec3 geometricNormal = glm::cross(b.position - a.position, c.position - a.position);
 
 		assert(glm::dot(geometricNormal, a.normal) > 0.0f);
 	}
@@ -131,8 +128,25 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	}
 
 	// load the maps. Texture owns the GPU resource and frees it on scope exit.
-	Texture diffuseMap(textureDir / "Wood_Crate_001_basecolor.jpg");
-	Texture specularMap(textureDir / "Wood_Crate_001_specular.jpg");
+	GpuTexture diffuseMap(ImageLoader::loadRGBA8(
+			textureDir / "Wood_Crate_001_basecolor.jpg",
+
+			// Temporary compatibility with the legacy
+			// lighting and display pipeline.
+			TextureEncoding::Linear,
+
+			ImageLoader::RowOrder::BottomFirst
+		)
+	);
+
+	TextureData specularData;
+
+	specularData.width = 1;
+	specularData.height = 1;
+	specularData.encoding = TextureEncoding::Linear;
+	specularData.pixels = {64, 64, 64, 255};
+
+	GpuTexture specularMap(specularData);
 
 	if (!diffuseMap.isValid() || !specularMap.isValid()) {
 		return -1;
@@ -227,19 +241,9 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 		[&](Window& window,
 			const Input& input,
 			float deltaTime) {
-
-				processInput(
-					window,
-					input,
-					flashlightEnabled
-				);
-
-				cameraController.update(
-					camera,
-					input,
-					deltaTime
-				);
-		},
+				processInput(window, input, flashlightEnabled);
+				cameraController.update(camera, input, deltaTime);
+			},
 
 		[&](mage::FramebufferSize size) {
 
@@ -283,22 +287,17 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 			lightingShader.write("uProjection", projection);
 
 			// Draw each instance of the cube mesh.
-			for (std::size_t i = 0;
-				i < std::size(cubePositions);
-				++i)
-			{
+			for (std::size_t i = 0; i < std::size(cubePositions); ++i) {
 				glm::mat4 model(1.0f);
 
 				model = glm::translate(model, cubePositions[i]);
 
 				float angle = 20.0f * static_cast<float>(i);
-
 				model = glm::rotate(model, glm::radians(angle), glm::vec3(1.0f, 0.3f, 0.5f));
 
 				glm::mat3 normalMatrix = glm::transpose(glm::inverse(glm::mat3(model)));
 
 				lightingShader.write("uModel", model);
-
 				lightingShader.write("uNormalMatrix", normalMatrix);
 
 				cubeMesh.drawSubmesh(0);
@@ -311,8 +310,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 			lampShader.write("uView", view);
 			lampShader.write("uProjection", projection);
 
-			for (std::size_t i = 0; i < activeLightCount; ++i)
-			{
+			for (std::size_t i = 0; i < activeLightCount; ++i) {
 				const Light& light = lights[i];
 
 				// Only point lights need visible lamp markers.

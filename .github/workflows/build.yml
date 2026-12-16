@@ -75,10 +75,9 @@ jobs:
           test -f "$runtime/shaders/lamp.vert"
           test -f "$runtime/shaders/lamp.frag"
           test -f "$runtime/assets/textures/Wood_Crate_001_basecolor.jpg"
-          test -f "$runtime/assets/textures/Wood_Crate_001_specular.jpg"
 
       - name: Package Release build
-        if: matrix.config == 'Release'
+        if: matrix.config == 'Release' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
         shell: bash
         run: |
           set -euo pipefail
@@ -121,7 +120,7 @@ jobs:
           echo "PACKAGE_NAME=$name" >> "$GITHUB_ENV"
 
       - name: Upload Release package
-        if: matrix.config == 'Release'
+        if: matrix.config == 'Release' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
         uses: actions/upload-artifact@v7
         with:
           name: ${{ env.PACKAGE_NAME }}

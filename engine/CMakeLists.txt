@@ -1,7 +1,7 @@
 add_library(mage_engine STATIC
     
     
-    src/gfx/Texture.cpp
+    
 
     src/render/Camera.cpp
 
@@ -9,7 +9,7 @@ add_library(mage_engine STATIC
 
     
     
-    include/mage/gfx/Texture.h
+    
 
     include/mage/render/Camera.h
     include/mage/render/Material.h
@@ -63,6 +63,15 @@ add_library(mage_engine STATIC
     
     include/mage/gfx/ShaderProgram.h
     src/gfx/ShaderProgram.cpp
+    
+    include/mage/core/TextureData.h
+    src/core/TextureData.cpp 
+    
+    include/mage/assets/ImageLoader.h
+    src/assets/ImageLoader.cpp
+    
+    include/mage/gfx/GpuTexture.h
+    src/gfx/GpuTexture.cpp
 )
 
 target_include_directories(mage_engine PUBLIC
