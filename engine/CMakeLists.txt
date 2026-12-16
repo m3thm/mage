@@ -1,21 +1,21 @@
 add_library(mage_engine STATIC
-    src/gfx/Shader.cpp
-    src/gfx/Mesh.cpp
-    src/gfx/Texture.cpp
+    
+    
+    
 
     src/render/Camera.cpp
 
     src/assets/stb_image.cpp
 
-    include/mage/gfx/Shader.h
-    include/mage/gfx/Mesh.h
-    include/mage/gfx/Texture.h
+    
+    
+    
 
     include/mage/render/Camera.h
     include/mage/render/Material.h
     include/mage/render/Light.h
 
-    include/mage/core/Geometry.h
+    
     include/mage/core/Log.h
 
     include/mage/gfx/DebugOutput.h
@@ -47,6 +47,34 @@ add_library(mage_engine STATIC
     
     include/mage/core/Transform.h
     src/core/Transform.cpp
+    
+    include/mage/core/Vertex.h
+    include/mage/core/AABB.h
+    src/core/AABB.cpp
+    
+    include/mage/core/MeshData.h
+    src/core/MeshData.cpp
+    
+    include/mage/core/MeshBuilder.h
+    src/core/MeshBuilder.cpp
+    
+    include/mage/gfx/GpuMesh.h
+    src/gfx/GpuMesh.cpp
+    
+    include/mage/gfx/ShaderProgram.h
+    src/gfx/ShaderProgram.cpp
+    
+    include/mage/core/TextureData.h
+    src/core/TextureData.cpp 
+    
+    include/mage/assets/ImageLoader.h
+    src/assets/ImageLoader.cpp
+    
+    include/mage/gfx/GpuTexture.h
+    src/gfx/GpuTexture.cpp
+    
+    include/mage/core/Handle.h
+    include/mage/core/ResourcePool.h
 )
 
 target_include_directories(mage_engine PUBLIC
