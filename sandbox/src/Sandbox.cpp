@@ -14,6 +14,9 @@
 #include <mage/render/Light.h>
 #include <mage/core/MeshBuilder.h>
 #include <mage/core/ResourcePool.h>
+#include <mage/render/Renderer.h>
+#include <mage/core/Log.h>
+#include <filesystem>
 #include <vector>
 #include <cassert>
 #include <glm/glm.hpp>

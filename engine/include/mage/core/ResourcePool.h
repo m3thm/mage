@@ -9,6 +9,7 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
+#include <cstddef>
 
 namespace mage {
 
@@ -103,6 +104,18 @@ namespace mage {
 
             slot.nextFree = m_FreeHead;
             m_FreeHead = handle.index;
+        }
+
+        void clear() noexcept {
+            for (std::size_t i = 0; i < m_Slots.size(); ++i) {
+                if (!m_Slots[i].value.has_value()) {
+                    continue;
+                }
+
+                const Handle<Tag> handle { static_cast<std::uint32_t>(i), m_Slots[i].generation };
+
+                remove(handle);
+            }
         }
     };
 
