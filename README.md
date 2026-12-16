@@ -4,7 +4,7 @@
 
 A lightweight, cross-platform OpenGL renderer written in C++17. Mage is a personal, learning-driven project that began with [LearnOpenGL](https://learnopengl.com/) and is evolving into an independent rendering framework, with the aim of becoming the foundation of a game engine.
 
-![Mage viewport](git-content/mage-screenshot.png)
+![Mage viewport](.github/images/mage-screenshot-0.3.0.png)
 
 ## Features
 
