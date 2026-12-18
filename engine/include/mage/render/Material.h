@@ -2,9 +2,9 @@
 
 #include <mage/core/Handle.h>
 #include <mage/gfx/RenderState.h>
+#include <mage/gfx/UniformBuffer.h>
 
 #include <glm/glm.hpp>
-
 #include <array>
 #include <cstddef>
 
@@ -43,5 +43,6 @@ namespace mage {
 
     struct Material {
         MaterialDesc desc;
+        UniformBuffer parameters;
     };
 }

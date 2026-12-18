@@ -70,6 +70,13 @@ add_library(mage_engine STATIC
     
     include/mage/gfx/RenderState.h
     include/mage/render/Material.h
+
+    include/mage/gfx/UniformBuffer.h
+    src/gfx/UniformBuffer.cpp
+    
+    include/mage/render/UniformData.h
+    include/mage/render/RenderView.h
+    include/mage/render/RenderItem.h
 )
 
 target_include_directories(mage_engine PUBLIC

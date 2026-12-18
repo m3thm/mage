@@ -7,6 +7,11 @@
 #include <mage/gfx/GpuTexture.h>
 #include <mage/gfx/ShaderProgram.h>
 #include <mage/render/Material.h>
+#include <mage/render/RenderView.h>
+#include <mage/render/RenderItem.h>
+#include <mage/gfx/UniformBuffer.h>
+
+#include <vector>
 
 #include <filesystem>
 
@@ -44,6 +49,14 @@ namespace mage {
         bool isAlive(MaterialHandle handle) const noexcept;
         bool isMaterialReady(MaterialHandle handle) const noexcept;
 
+        void onResize(int width, int height);
+
+        void setWireframe(bool enabled) noexcept;
+
+        bool beginFrame(const RenderView& view);
+        bool submit(const RenderItem& item);
+        bool endFrame();
+
     private:
         ResourcePool<GpuMesh, MeshTag> m_Meshes;
         ResourcePool<GpuTexture, TextureTag> m_Textures;
@@ -56,6 +69,17 @@ namespace mage {
         bool materialResourcesAlive(const MaterialDesc& desc) const noexcept;
 
         bool m_Initialized = false;
+
+        UniformBuffer m_FrameUniforms;
+
+        RenderView m_View;
+        std::vector<RenderItem> m_Items;
+
+        int m_Width = 0;
+        int m_Height = 0;
+
+        bool m_FrameActive = false;
+        bool m_Wireframe = false;
     };
 
 }

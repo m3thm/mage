@@ -1,10 +1,70 @@
 #include <mage/render/Renderer.h>
 #include <mage/core/Log.h>
+#include <mage/render/UniformData.h>
+#include <mage/gfx/FrameCommands.h>
 
 #include <utility>
 #include <cmath>
 
 namespace mage {
+
+    namespace {
+        mage::Matrix4Data packMatrix(const glm::mat4& matrix) {
+            mage::Matrix4Data packed{};
+
+            for (int column = 0; column < 4; ++column) {
+                for (int row = 0; row < 4; ++row) {
+                    packed[static_cast<std::size_t>(
+                        column * 4 + row
+                        )] = matrix[column][row];
+                }
+            }
+
+            return packed;
+        }
+
+        mage::Float4 packVector(const glm::vec4& value) {
+            return { value.x, value.y, value.z, value.w };
+        }
+
+        mage::FrameData packFrame(const mage::RenderView& view) {
+            return {
+                packMatrix(view.view),
+                packMatrix(view.projection),
+                packMatrix(view.projection * view.view),
+
+                {
+                    view.position.x,
+                    view.position.y,
+                    view.position.z,
+                    view.timeSeconds
+                },
+
+                {
+                    view.nearPlane,
+                    view.farPlane,
+                    view.exposure,
+                    0.0f
+                }
+            };
+        }
+
+        mage::MaterialData packMaterial(
+            const mage::MaterialParams& params
+        ) {
+            return {
+                packVector(params.baseColor),
+                packVector(params.emissive),
+
+                {
+                    params.specularStrength,
+                    params.shininess,
+                    0.0f,
+                    0.0f
+                }
+            };
+        }
+    }
 
     Renderer::~Renderer() {
         shutdown();
@@ -26,6 +86,13 @@ namespace mage {
 
                 return false;
             }
+
+            if (!m_FrameUniforms.allocate(sizeof(FrameData), UniformUsage::Dynamic)) {
+                Log::error("Failed to allocate frame UBO");
+
+                shutdown();
+                return false;
+            }
         }
         catch (...) {
             shutdown();
@@ -39,6 +106,15 @@ namespace mage {
         if (!m_Initialized) {
             return;
         }
+
+        m_Items.clear();
+        m_FrameActive = false;
+
+        m_FrameUniforms.release();
+
+        m_Width = 0;
+        m_Height = 0;
+        m_Wireframe = false;
 
         m_Materials.clear();
 
@@ -93,6 +169,17 @@ namespace mage {
             return {};
         }
 
+        if (!resource.connectUniformBlock("FrameData", FrameBinding, sizeof(FrameData)) ||
+            !resource.connectUniformBlock("MaterialData", MaterialBinding, sizeof(MaterialData)) ||
+            !resource.hasModelMatrix()) {
+            Log::error("Shader does not satisfy renderer interface");
+            return {};
+        }
+
+        resource.activate();
+        resource.write("uBaseColorMap", static_cast<int>(slotIndex(TextureSlot::BaseColor)));
+        ShaderProgram::deactivate();
+
         return m_Shaders.add(std::move(resource));
     }
 
@@ -142,7 +229,7 @@ namespace mage {
             return {};
         }
 
-        Material resource{ desc };
+        Material resource{ desc,{} };
 
         for (std::size_t i = 0; i < resource.desc.textures.size(); ++i) {
 
@@ -156,6 +243,13 @@ namespace mage {
         if (!materialResourcesAlive(resource.desc)) {
             Log::error("Material references invalid resources");
 
+            return {};
+        }
+
+        const MaterialData packed = packMaterial(resource.desc.params);
+
+        if (!resource.parameters.allocate(sizeof(packed), UniformUsage::Static, &packed)) {
+            Log::error("Failed to allocate material UBO");
             return {};
         }
 
@@ -228,5 +322,99 @@ namespace mage {
         }
 
         return materialResourcesAlive(material->desc);
+    }
+
+    void Renderer::onResize(int width, int height) {
+        m_Width = width;
+        m_Height = height;
+    }
+
+    void Renderer::setWireframe(bool enabled) noexcept {
+        m_Wireframe = enabled;
+    }
+
+    bool Renderer::beginFrame(const RenderView& view) {
+        if (!m_Initialized || m_FrameActive || m_Width <= 0 || m_Height <= 0) {
+            return false;
+        }
+
+        m_View = view;
+        m_Items.clear();
+        m_FrameActive = true;
+
+        return true;
+    }
+
+    bool Renderer::submit(const RenderItem& item) {
+        if (!m_FrameActive) {
+            return false;
+        }
+
+        if (!isAlive(item.mesh) || !isMaterialReady(item.material)) {
+            return false;
+        }
+
+        m_Items.push_back(item);
+
+        return true;
+    }
+
+    bool Renderer::endFrame() {
+        if (!m_FrameActive) {
+            return false;
+        }
+
+        const FrameData frame = packFrame(m_View);
+
+        if (!m_FrameUniforms.upload(&frame, sizeof(frame))) {
+            Log::error("Frame UBO upload failed");
+
+            m_Items.clear();
+            m_FrameActive = false;
+
+            return false;
+        }
+
+        m_FrameUniforms.bindBase(FrameBinding);
+
+        gfx::clearFrame(m_Width, m_Height, 0.055f, 0.075f, 0.095f, 1.0f);
+
+        gfx::setWireframe(m_Wireframe);
+
+        for (const RenderItem& item : m_Items) {
+            const auto* mesh = m_Meshes.get(item.mesh);
+            const auto* material = m_Materials.get(item.material);
+
+            if (!mesh || !material || !materialResourcesAlive(material->desc)) {
+                continue;
+            }
+
+            const auto* shader = m_Shaders.get(material->desc.shader);
+
+            gfx::applyRenderState(material->desc.state);
+
+            shader->activate();
+
+            material->parameters.bindBase(MaterialBinding);
+
+            for (std::size_t slot = 0; slot < material->desc.textures.size(); ++slot) {
+                const auto* texture = m_Textures.get(material->desc.textures[slot]);
+
+                texture->bindToUnit(static_cast<unsigned int>(slot));
+            }
+
+            shader->writeModel(item.world);
+
+            for (std::size_t s = 0; s < mesh->getSubmeshes().size(); ++s) {
+                mesh->drawSubmesh(s);
+            }
+        }
+
+        ShaderProgram::deactivate();
+
+        m_Items.clear();
+        m_FrameActive = false;
+
+        return true;
     }
 }

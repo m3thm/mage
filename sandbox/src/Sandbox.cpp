@@ -351,3 +351,116 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 		}
 	);
 }
+
+int runRendererPreview(mage::Application& app, bool debugOutputEnabled) {
+	using namespace mage;
+
+	Renderer renderer;
+
+	if (!renderer.init()) {
+		return -1;
+	}
+
+	const auto shaderDir = Paths::executableDirectory() / "shaders";
+
+	const auto shader = renderer.createShader(shaderDir / "unlit.vert", shaderDir / "unlit.frag");
+
+	const auto mesh = renderer.createMesh(MeshBuilder::makeCube());
+
+	if (!shader.valid() || !mesh.valid()) {
+		return -1;
+	}
+
+	MaterialDesc teal;
+	teal.shader = shader;
+	teal.params.baseColor = glm::vec4(0.15f, 0.55f, 0.55f, 1.0f);
+
+	MaterialDesc amber;
+	amber.shader = shader;
+	amber.params.baseColor = glm::vec4(0.84f, 0.43f, 0.12f, 1.0f);
+
+	const auto materialA = renderer.createMaterial(teal);
+
+	const auto materialB = renderer.createMaterial(amber);
+
+	if (!materialA.valid() || !materialB.valid()) {
+		return -1;
+	}
+
+	// Add the scene and application loop below.
+	std::array<SceneObject, 2> objects{};
+
+	objects[0].mesh = mesh;
+	objects[0].material = materialA;
+
+	objects[0].transform.setPosition(glm::vec3(-1.15f, 0.3f, 0.0f));
+
+	objects[1].mesh = mesh;
+	objects[1].material = materialB;
+
+	objects[1].transform.setPosition(glm::vec3(1.05f, 0.65f, -0.8f));
+
+	objects[1].transform.setScale(glm::vec3(0.85f, 1.4f, 0.85f));
+
+	Camera camera(glm::vec3(0.0f, 0.8f, 5.5f));
+
+	FlyCameraController controller;
+
+	float elapsedTime = 0.0f;
+
+	return app.run(
+		[&](Window& window,
+			const Input& input,
+			float deltaTime) {
+
+				elapsedTime += deltaTime;
+
+				if (input.pressed(Key::Escape)) {
+					window.requestClose();
+				}
+
+				if (input.pressed(Key::F1)) {
+					renderer.setWireframe(false);
+				}
+
+				if (input.pressed(Key::F2)) {
+					renderer.setWireframe(true);
+				}
+
+				controller.update(camera, input, deltaTime);
+		},
+
+		[&](FramebufferSize size) {
+			renderer.onResize(size.width, size.height);
+
+			const float aspect = static_cast<float>(size.width) / static_cast<float>(size.height);
+
+			RenderView view;
+
+			view.view = camera.getViewMatrix();
+			view.projection = camera.getProjectionMatrix(aspect);
+			view.position = camera.getPosition();
+
+			view.nearPlane = camera.getNearPlane();
+			view.farPlane = camera.getFarPlane();
+
+			view.timeSeconds = elapsedTime;
+
+			if (!renderer.beginFrame(view)) {
+				return;
+			}
+
+			for (const auto& object : objects) {
+				renderer.submit({object.mesh, object.material, object.transform.getMatrix(), object.flags});
+			}
+
+			if (!renderer.endFrame()) {
+				Log::error("Preview frame failed");
+			}
+
+			if (!debugOutputEnabled) {
+				gfx::checkErrors("Renderer preview frame");
+			}
+		}
+	);
+}

@@ -7,6 +7,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <memory>
+#include <cstddef>
 
 namespace mage {
 
@@ -33,10 +34,21 @@ namespace mage {
         void write(const std::string& name, const glm::mat3& value) const;
         void write(const std::string& name, const glm::mat4& value) const;
 
+        bool connectUniformBlock(const char* blockName, unsigned int binding, std::size_t expectedSize) const;
+        bool hasModelMatrix() const noexcept;
+        bool hasNormalMatrix() const noexcept;
+
+        void writeModel(const glm::mat4& value) const;
+        void writeNormalMatrix(const glm::mat3& value) const;
+
+        static void deactivate();
+
     private:
         using UniformCache = std::unordered_map<std::string, int>;
 
         unsigned int m_Program = 0;
+        int m_ModelLocation = -1;
+        int m_NormalMatrixLocation = -1;
 
         std::unique_ptr<UniformCache> m_Locations;
 
