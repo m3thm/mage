@@ -310,6 +310,17 @@ namespace mage {
             glUniformMatrix4fv(location, 1, GL_FALSE, glm::value_ptr(value));
         }
     }
+
+    bool ShaderProgram::hasUniformBlock(const char* blockName) const {
+        if (!isValid() || !blockName) {
+            return false;
+        }
+
+        const GLuint index = glGetUniformBlockIndex(m_Program, blockName);
+
+        return index != GL_INVALID_INDEX;
+    }
+
     bool ShaderProgram::connectUniformBlock(const char* blockName, unsigned int binding, std::size_t expectedSize) const
     {
         if (!isValid()) {

@@ -9,6 +9,7 @@
 #include <mage/render/Material.h>
 #include <mage/render/RenderView.h>
 #include <mage/render/RenderItem.h>
+#include <mage/render/Light.h>
 #include <mage/gfx/UniformBuffer.h>
 
 #include <vector>
@@ -54,6 +55,7 @@ namespace mage {
         void setWireframe(bool enabled) noexcept;
 
         bool beginFrame(const RenderView& view);
+        bool submitLight(const Light& light);
         bool submit(const RenderItem& item);
         bool endFrame();
 
@@ -71,9 +73,11 @@ namespace mage {
         bool m_Initialized = false;
 
         UniformBuffer m_FrameUniforms;
+        UniformBuffer m_LightUniforms;
 
         RenderView m_View;
         std::vector<RenderItem> m_Items;
+        std::vector<Light> m_Lights;
 
         int m_Width = 0;
         int m_Height = 0;

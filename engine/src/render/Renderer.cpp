@@ -64,6 +64,30 @@ namespace mage {
             };
         }
 
+        mage::LightData packLights(const std::vector<mage::Light>& lights) {
+            mage::LightData result{};
+
+            result.countAndReserved[0] = static_cast<std::int32_t>(lights.size());
+
+            // Temporary scene-wide ambient illumination.
+            result.ambient = { 0.075f, 0.085f, 0.10f, 0.0f };
+
+            for (std::size_t i = 0; i < lights.size(); ++i) {
+                const mage::Light& light = lights[i];
+
+                auto& record = result.lights[i];
+
+                record.position = packVector(glm::vec4(light.position, 1.0f));
+                record.rayDirection = packVector(glm::vec4(light.rayDirection, 0.0f));
+                record.radiance = packVector(glm::vec4(light.tint * light.strength, 0.0f));
+                record.typeAndReserved[0] = static_cast<std::int32_t>(light.type);
+            }
+
+            result.shadowViewProjection = packMatrix(glm::mat4(1.0f));
+
+            return result;
+        }
+
         bool isFiniteVector(const glm::vec4& value) noexcept {
             return std::isfinite(value.x) &&
                 std::isfinite(value.y) &&
@@ -99,6 +123,13 @@ namespace mage {
                 shutdown();
                 return false;
             }
+
+            if (!m_LightUniforms.allocate(sizeof(LightData), UniformUsage::Dynamic)) {
+                Log::error("Failed to allocate lighting UBO");
+
+                shutdown();
+                return false;
+            }
         }
         catch (...) {
             shutdown();
@@ -114,9 +145,11 @@ namespace mage {
         }
 
         m_Items.clear();
+        m_Lights.clear();
         m_FrameActive = false;
 
         m_FrameUniforms.release();
+        m_LightUniforms.release();
 
         m_Width = 0;
         m_Height = 0;
@@ -183,6 +216,14 @@ namespace mage {
             !resource.hasModelMatrix()) {
             Log::error("Shader does not satisfy renderer interface");
             return {};
+        }
+
+        if (resource.hasUniformBlock("LightData")) {
+            if (!resource.connectUniformBlock("LightData", LightBinding, sizeof(LightData)) || !resource.hasNormalMatrix()) {
+                Log::error("Invalid lighting shader interface");
+
+                return {};
+            }
         }
 
         resource.activate();
@@ -368,7 +409,48 @@ namespace mage {
 
         m_View = view;
         m_Items.clear();
+        m_Lights.clear();
         m_FrameActive = true;
+
+        return true;
+    }
+
+    bool Renderer::submitLight(const Light& light) {
+        if (!m_FrameActive || m_Lights.size() >= MaxLights) {
+            return false;
+        }
+
+        // Point and spot lights arrive in Lesson 4.5.
+        if (light.type != LightType::Directional) {
+            return false;
+        }
+
+        if (!isFiniteVector(glm::vec4(light.position, 1.0f)) ||
+            !isFiniteVector(glm::vec4(light.rayDirection, 0.0f)) ||
+            !isFiniteVector(glm::vec4(light.tint, 0.0f)) ||
+            !std::isfinite(light.strength) ||
+            light.strength < 0.0f ||
+            glm::any(glm::lessThan(light.tint, glm::vec3(0.0f)))) {
+            return false;
+        }
+
+        const float lengthSquared = glm::dot(light.rayDirection, light.rayDirection);
+
+        if (!std::isfinite(lengthSquared) || lengthSquared <= 0.0f) {
+            return false;
+        }
+
+        const glm::vec3 radiance = light.tint * light.strength;
+
+        if (!isFiniteVector(glm::vec4(radiance, 0.0f))) {
+            return false;
+        }
+
+        Light normalized = light;
+
+        normalized.rayDirection = light.rayDirection / std::sqrt(lengthSquared);
+
+        m_Lights.push_back(normalized);
 
         return true;
     }
@@ -393,17 +475,20 @@ namespace mage {
         }
 
         const FrameData frame = packFrame(m_View);
+        const LightData lighting = packLights(m_Lights);
 
-        if (!m_FrameUniforms.upload(&frame, sizeof(frame))) {
-            Log::error("Frame UBO upload failed");
+        if (!m_FrameUniforms.upload(&frame, sizeof(frame)) || !m_LightUniforms.upload(&lighting, sizeof(lighting))) {
+            Log::error("Failed to upload frame uniform data");
 
             m_Items.clear();
+            m_Lights.clear();
             m_FrameActive = false;
 
             return false;
         }
 
         m_FrameUniforms.bindBase(FrameBinding);
+        m_LightUniforms.bindBase(LightBinding);
 
         gfx::clearFrame(m_Width, m_Height, 0.055f, 0.075f, 0.095f, 1.0f);
 
@@ -419,6 +504,26 @@ namespace mage {
 
             const auto* shader = m_Shaders.get(material->desc.shader);
 
+            glm::mat3 normalMatrix(1.0f);
+
+            if (shader->hasNormalMatrix()) {
+                const glm::mat3 linearTransform(item.world);
+
+                const float determinant = glm::determinant(linearTransform);
+
+                if (!std::isfinite(determinant) || determinant == 0.0f) {
+                    continue;
+                }
+
+                normalMatrix = glm::transpose(glm::inverse(linearTransform));
+
+                if (!isFiniteVector(glm::vec4(normalMatrix[0], 0.0f)) ||
+                    !isFiniteVector(glm::vec4(normalMatrix[1], 0.0f)) ||
+                    !isFiniteVector(glm::vec4(normalMatrix[2], 0.0f))) {
+                    continue;
+                }
+            }
+
             gfx::applyRenderState(material->desc.state);
 
             shader->activate();
@@ -433,6 +538,10 @@ namespace mage {
 
             shader->writeModel(item.world);
 
+            if (shader->hasNormalMatrix()) {
+                shader->writeNormalMatrix(normalMatrix);
+            }
+
             for (std::size_t s = 0; s < mesh->getSubmeshes().size(); ++s) {
                 mesh->drawSubmesh(s);
             }
@@ -441,6 +550,7 @@ namespace mage {
         ShaderProgram::deactivate();
 
         m_Items.clear();
+        m_Lights.clear();
         m_FrameActive = false;
 
         return true;

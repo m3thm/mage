@@ -34,6 +34,7 @@ namespace mage {
         void write(const std::string& name, const glm::mat3& value) const;
         void write(const std::string& name, const glm::mat4& value) const;
 
+        bool hasUniformBlock(const char* blockName) const;
         bool connectUniformBlock(const char* blockName, unsigned int binding, std::size_t expectedSize) const;
         bool hasModelMatrix() const noexcept;
         bool hasNormalMatrix() const noexcept;

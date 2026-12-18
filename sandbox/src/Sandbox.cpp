@@ -11,7 +11,7 @@
 #include <mage/render/Camera.h>
 #include <mage/render/FlyCameraController.h>
 #include "LegacyMaterial.h"
-#include <mage/render/Light.h>
+#include "LegacyLight.h"
 #include <mage/core/MeshBuilder.h>
 #include <mage/core/ResourcePool.h>
 #include <mage/render/Renderer.h>
@@ -23,6 +23,7 @@
 #include <vector>
 #include <cassert>
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <mage/core/Paths.h>
 #include <iterator>
@@ -35,8 +36,6 @@ using mage::Camera;
 using mage::ShaderProgram;
 using mage::GpuMesh;
 using mage::LegacyMaterial;
-using mage::Light;
-using mage::LightType;
 using mage::Input;
 using mage::Key;
 using mage::Window;
@@ -82,6 +81,9 @@ static void processInput(Window& window, const Input& input, bool& flashlightEna
 }
 
 int runLegacySandbox(mage::Application& app, bool debugOutputEnabled) {
+	using mage::legacy::Light;
+	using mage::legacy::LightType;
+
 	const auto root = mage::Paths::executableDirectory();
 	const auto shaderDir = root / "shaders";
 	const auto textureDir = root / "assets" / "textures";
@@ -375,7 +377,7 @@ int runRendererPreview(mage::Application& app, bool debugOutputEnabled) {
 
 	const auto shaderDir = Paths::executableDirectory() / "shaders";
 
-	const auto shader = renderer.createShader(shaderDir / "unlit.vert", shaderDir / "unlit.frag");
+	const auto shader = renderer.createShader(shaderDir / "phong.vert", shaderDir / "phong.frag");
 
 	const auto mesh = renderer.createMesh(MeshBuilder::makeCube());
 
@@ -386,10 +388,14 @@ int runRendererPreview(mage::Application& app, bool debugOutputEnabled) {
 	MaterialDesc teal;
 	teal.shader = shader;
 	teal.params.baseColor = glm::vec4(0.15f, 0.55f, 0.55f, 1.0f);
+	teal.params.specularStrength = 0.35f;
+	teal.params.shininess = 54.0f;
 
 	MaterialDesc amber;
 	amber.shader = shader;
 	amber.params.baseColor = glm::vec4(0.84f, 0.43f, 0.12f, 1.0f);
+	amber.params.specularStrength = 0.12f;
+	amber.params.shininess = 9.0f;
 
 	const auto materialA = renderer.createMaterial(teal);
 
@@ -404,15 +410,29 @@ int runRendererPreview(mage::Application& app, bool debugOutputEnabled) {
 
 	objects[0].mesh = mesh;
 	objects[0].material = materialA;
-
 	objects[0].transform.setPosition(glm::vec3(-1.15f, 0.3f, 0.0f));
 
 	objects[1].mesh = mesh;
 	objects[1].material = materialB;
-
 	objects[1].transform.setPosition(glm::vec3(1.05f, 0.65f, -0.8f));
-
 	objects[1].transform.setScale(glm::vec3(0.85f, 1.4f, 0.85f));
+
+	objects[0].transform.setRotation(glm::angleAxis(glm::radians(27.0f), glm::normalize(glm::vec3(0.4f, 1.0f, 0.15f))));
+	objects[1].transform.setRotation(glm::angleAxis(glm::radians(-34.0f), glm::normalize(glm::vec3(0.3f, 1.0f, 0.5f))));
+
+	mage::Light keyLight;
+
+	keyLight.type = mage::LightType::Directional;
+
+	keyLight.rayDirection =
+		glm::vec3(-0.55f, -0.8f, -0.7f);
+
+	keyLight.tint =
+		glm::vec3(1.0f, 0.94f, 0.82f);
+
+	keyLight.strength = 0.85f;
+
+	bool directionalEnabled = true;
 
 	Camera camera(glm::vec3(0.0f, 0.8f, 5.5f));
 
@@ -439,6 +459,10 @@ int runRendererPreview(mage::Application& app, bool debugOutputEnabled) {
 					renderer.setWireframe(true);
 				}
 
+				if (input.pressed(Key::L)) {
+					directionalEnabled = !directionalEnabled;
+				}
+
 				controller.update(camera, input, deltaTime);
 		},
 
@@ -460,6 +484,12 @@ int runRendererPreview(mage::Application& app, bool debugOutputEnabled) {
 
 			if (!renderer.beginFrame(view)) {
 				return;
+			}
+
+			if (directionalEnabled) {
+				if (!renderer.submitLight(keyLight)) {
+					Log::error("Directional light submission failed");
+				}
 			}
 
 			for (const auto& object : objects) {
