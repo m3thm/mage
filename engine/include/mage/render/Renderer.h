@@ -38,6 +38,7 @@ namespace mage {
         void destroy(MeshHandle handle) noexcept;
         void destroy(TextureHandle handle) noexcept;
         void destroy(ShaderHandle handle) noexcept;
+        void destroy(MaterialHandle handle) noexcept;
 
         bool isAlive(MeshHandle handle) const noexcept;
         bool isAlive(TextureHandle handle) const noexcept;
@@ -45,7 +46,6 @@ namespace mage {
 
         MaterialHandle createMaterial(const MaterialDesc& desc);
 
-        void destroy(MaterialHandle handle) noexcept;
         bool isAlive(MaterialHandle handle) const noexcept;
         bool isMaterialReady(MaterialHandle handle) const noexcept;
 

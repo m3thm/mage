@@ -5,6 +5,7 @@
 
 #include <utility>
 #include <cmath>
+#include <cassert>
 
 namespace mage {
 
@@ -49,9 +50,7 @@ namespace mage {
             };
         }
 
-        mage::MaterialData packMaterial(
-            const mage::MaterialParams& params
-        ) {
+        mage::MaterialData packMaterial(const mage::MaterialParams& params) {
             return {
                 packVector(params.baseColor),
                 packVector(params.emissive),
@@ -63,6 +62,13 @@ namespace mage {
                     0.0f
                 }
             };
+        }
+
+        bool isFiniteVector(const glm::vec4& value) noexcept {
+            return std::isfinite(value.x) &&
+                std::isfinite(value.y) &&
+                std::isfinite(value.z) &&
+                std::isfinite(value.w);
         }
     }
 
@@ -128,8 +134,9 @@ namespace mage {
     }
     
     MeshHandle Renderer::createMesh(const MeshData& data) {
-        if (!m_Initialized) {
-            Log::error("Renderer is not initialized");
+        if (!m_Initialized || m_FrameActive) {
+            Log::error("Cannot create resources while a frame is active or the renderer is uninitialized");
+
             return {};
         }
 
@@ -143,8 +150,9 @@ namespace mage {
     }
 
     TextureHandle Renderer::createTexture(const TextureData& data) {
-        if (!m_Initialized) {
-            Log::error("Renderer is not initialized");
+        if (!m_Initialized || m_FrameActive) {
+            Log::error("Cannot create resources while a frame is active or the renderer is uninitialized");
+
             return {};
         }
 
@@ -158,8 +166,9 @@ namespace mage {
     }
 
     ShaderHandle Renderer::createShader(const std::filesystem::path& vertexFile, const std::filesystem::path& fragmentFile) {
-        if (!m_Initialized) {
-            Log::error("Renderer is not initialized");
+        if (!m_Initialized || m_FrameActive) {
+            Log::error("Cannot create resources while a frame is active or the renderer is uninitialized");
+
             return {};
         }
 
@@ -184,15 +193,35 @@ namespace mage {
     }
 
     void Renderer::destroy(MeshHandle handle) noexcept {
-        m_Meshes.remove(handle);
+        assert(!m_FrameActive);
+
+        if (!m_FrameActive) {
+            m_Meshes.remove(handle);
+        }
     }
 
     void Renderer::destroy(TextureHandle handle) noexcept {
-        m_Textures.remove(handle);
+        assert(!m_FrameActive);
+
+        if (!m_FrameActive) {
+            m_Textures.remove(handle);
+        }
     }
 
     void Renderer::destroy(ShaderHandle handle) noexcept {
-        m_Shaders.remove(handle);
+        assert(!m_FrameActive);
+
+        if (!m_FrameActive) {
+            m_Shaders.remove(handle);
+        }
+    }
+
+    void Renderer::destroy(MaterialHandle handle) noexcept {
+        assert(!m_FrameActive);
+
+        if (!m_FrameActive) {
+            m_Materials.remove(handle);
+        }
     }
 
     bool Renderer::isAlive(MeshHandle handle) const noexcept {
@@ -208,8 +237,9 @@ namespace mage {
     }
 
     MaterialHandle Renderer::createMaterial(const MaterialDesc& desc) {
-        if (!m_Initialized) {
-            Log::error("Renderer is not initialized");
+        if (!m_Initialized || m_FrameActive) {
+            Log::error("Cannot create resources while a frame is active or the renderer is uninitialized");
+
             return {};
         }
 
@@ -219,7 +249,9 @@ namespace mage {
             return {};
         }
 
-        if (!std::isfinite(desc.params.specularStrength) ||
+        if (!isFiniteVector(desc.params.baseColor) ||
+            !isFiniteVector(desc.params.emissive) ||
+            !std::isfinite(desc.params.specularStrength) ||
             desc.params.specularStrength < 0.0f ||
             !std::isfinite(desc.params.shininess) ||
             desc.params.shininess <= 0.0f) {
@@ -304,10 +336,6 @@ namespace mage {
         }
 
         return true;
-    }
-
-    void Renderer::destroy(MaterialHandle handle) noexcept {
-        m_Materials.remove(handle);
     }
 
     bool Renderer::isAlive(MaterialHandle handle) const noexcept {

@@ -16,6 +16,9 @@
 #include <mage/core/ResourcePool.h>
 #include <mage/render/Renderer.h>
 #include <mage/core/Log.h>
+#include <mage/core/Transform.h>
+#include <mage/core/Handle.h>
+#include <cstdint>
 #include <filesystem>
 #include <vector>
 #include <cassert>
@@ -46,6 +49,15 @@ using mage::ResourcePool;
 
 namespace ImageLoader = mage::ImageLoader;
 
+struct SceneObject {
+	mage::Transform transform;
+
+	mage::MeshHandle mesh;
+	mage::MaterialHandle material;
+
+	std::uint32_t flags = 0;
+};
+
 // handle keyboard input
 static void processInput(Window& window, const Input& input, bool& flashlightEnabled) {
 	if (!input.isFocused()) {
@@ -69,7 +81,7 @@ static void processInput(Window& window, const Input& input, bool& flashlightEna
 	}
 }
 
-int runSandbox(mage::Application& app, bool debugOutputEnabled) {
+int runLegacySandbox(mage::Application& app, bool debugOutputEnabled) {
 	const auto root = mage::Paths::executableDirectory();
 	const auto shaderDir = root / "shaders";
 	const auto textureDir = root / "assets" / "textures";

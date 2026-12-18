@@ -40,7 +40,7 @@ int main() {
     app.getInput().setCursorCaptured(true);
 
     try {
-        return runSandbox(app, debugOutputEnabled);
+        return runRendererPreview(app, debugOutputEnabled);
     }
     catch (const std::exception& error) {
         mage::Log::error("Sandbox failed: ", error.what());

@@ -1,6 +1,6 @@
-#include <mage/gfx/RenderState.h>
-
 #pragma once
+
+#include <mage/gfx/RenderState.h>
 
 namespace mage::gfx {
 

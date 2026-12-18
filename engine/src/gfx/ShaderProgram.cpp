@@ -196,10 +196,11 @@ namespace mage {
     void ShaderProgram::release() noexcept {
         if (m_Program != 0) {
             glDeleteProgram(m_Program);
-            m_Program = 0;
-            m_ModelLocation = -1;
-            m_NormalMatrixLocation = -1;
         }
+
+        m_Program = 0;
+        m_ModelLocation = -1;
+        m_NormalMatrixLocation = -1;
 
         m_Locations.reset();
     }
@@ -210,9 +211,9 @@ namespace mage {
 
     ShaderProgram::ShaderProgram(ShaderProgram&& other) noexcept
         : m_Program(std::exchange(other.m_Program, 0u)),
-        m_Locations(std::move(other.m_Locations)),
         m_ModelLocation(std::exchange(other.m_ModelLocation, -1)),
-        m_NormalMatrixLocation(std::exchange(other.m_NormalMatrixLocation, -1)) {}
+        m_NormalMatrixLocation(std::exchange(other.m_NormalMatrixLocation, -1)),
+        m_Locations(std::move(other.m_Locations)) {}
 
     ShaderProgram& ShaderProgram::operator=(ShaderProgram&& other) noexcept {
         if (this != &other) {
