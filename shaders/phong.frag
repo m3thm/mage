@@ -3,6 +3,7 @@
 const int MaxLights = 8;
 const int DirectionalKind = 0;
 const int PointKind = 1;
+const int SpotKind = 2;
 
 struct LightRecord {
     vec4 position;
