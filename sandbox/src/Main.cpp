@@ -4,7 +4,6 @@
 #include <mage/core/Log.h>
 #include <mage/gfx/Context.h>
 #include <mage/gfx/DebugOutput.h>
-#include <mage/gfx/FrameCommands.h>
 #include <exception>
 
 int main() {
@@ -35,12 +34,10 @@ int main() {
     }
 #endif
 
-    mage::gfx::enableDepthTesting();
-
     app.getInput().setCursorCaptured(true);
 
     try {
-        return runRendererPreview(app, debugOutputEnabled);
+        return runSandbox(app, debugOutputEnabled);
     }
     catch (const std::exception& error) {
         mage::Log::error("Sandbox failed: ", error.what());
