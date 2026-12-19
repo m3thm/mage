@@ -583,25 +583,26 @@ namespace mage {
             return false;
         }
 
+        if (!buildOpaqueQueue()) {
+            m_OpaqueQueue.clear();
+            m_Items.clear();
+            m_Lights.clear();
+            m_FrameActive = false;
+
+            return false;
+        }
+
         const FrameData frame = packFrame(m_View);
         const LightData lighting = packLights(m_Lights);
 
         if (!m_FrameUniforms.upload(&frame, sizeof(frame)) || !m_LightUniforms.upload(&lighting, sizeof(lighting))) {
+
             Log::error("Failed to upload frame uniform data");
 
             m_Items.clear();
             m_Lights.clear();
             m_OpaqueQueue.clear();
             m_FrameActive = false;
-
-            if (!buildOpaqueQueue()) {
-                m_OpaqueQueue.clear();
-                m_Items.clear();
-                m_Lights.clear();
-                m_FrameActive = false;
-
-                return false;
-            }
 
             return false;
         }
@@ -632,7 +633,9 @@ namespace mage {
 
                 const float determinant = glm::determinant(linearTransform);
 
-                if (!std::isfinite(determinant) || determinant == 0.0f) {
+                if (!std::isfinite(determinant) ||
+                    determinant == 0.0f) {
+
                     continue;
                 }
 
@@ -641,6 +644,7 @@ namespace mage {
                 if (!isFiniteVector(glm::vec4(normalMatrix[0], 0.0f)) ||
                     !isFiniteVector(glm::vec4(normalMatrix[1], 0.0f)) ||
                     !isFiniteVector(glm::vec4(normalMatrix[2], 0.0f))) {
+
                     continue;
                 }
             }
@@ -648,10 +652,10 @@ namespace mage {
             gfx::applyRenderState(material->desc.state);
 
             shader->activate();
-
             material->parameters.bindBase(MaterialBinding);
 
             for (std::size_t slot = 0; slot < material->desc.textures.size(); ++slot) {
+
                 const auto* texture = m_Textures.get(material->desc.textures[slot]);
 
                 texture->bindToUnit(static_cast<unsigned int>(slot));
@@ -663,7 +667,10 @@ namespace mage {
                 shader->writeNormalMatrix(normalMatrix);
             }
 
-            for (std::size_t s = 0; s < mesh->getSubmeshes().size(); ++s) {
+            for (std::size_t s = 0;
+                s < mesh->getSubmeshes().size();
+                ++s) {
+
                 mesh->drawSubmesh(s);
             }
         }
@@ -673,6 +680,7 @@ namespace mage {
         m_Items.clear();
         m_Lights.clear();
         m_OpaqueQueue.clear();
+
         m_FrameActive = false;
 
         return true;
