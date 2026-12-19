@@ -7,10 +7,10 @@ supersede these terms.
 
 ## Components
 
-- GLFW: https://github.com/glfw/glfw â€” zlib
-- GLM: https://github.com/g-truc/glm â€” MIT selected
-- stb_image: https://github.com/nothings/stb â€” MIT selected
-- GLAD: https://github.com/Dav1dde/glad â€” MIT generator
+- GLFW: https://github.com/glfw/glfw - zlib
+- GLM: https://github.com/g-truc/glm - MIT selected
+- stb_image: https://github.com/nothings/stb - MIT selected
+- GLAD: https://github.com/Dav1dde/glad - MIT generator
 - Generated GLAD loader: CC0 1.0 selected
 - Khronos registry specifications: Apache 2.0
 - Khronos platform header: original permissive license
