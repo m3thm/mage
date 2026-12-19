@@ -1,6 +1,6 @@
 #include <mage/core/Input.h>
 #include <mage/core/Window.h>
-
+#include <utility>
 #include <cassert>
 
 #define GLFW_INCLUDE_NONE
@@ -108,28 +108,23 @@ namespace mage {
         return getState(key).released;
     }
 
-    void Input::mouseCallback(GLFWwindow* window, double xPos, double yPos) {
+    void Input::mouseCallback(GLFWwindow* window, double screenX, double screenY) {
         Input* input = fromWindow(window);
 
-        if (!input || !input->m_Focused) {
+        if (input == nullptr || !input->m_Focused) {
             return;
         }
 
-        if (input->m_FirstMouse) {
-            input->m_LastX = xPos;
-            input->m_LastY = yPos;
-            input->m_FirstMouse = false;
+        const CursorSample newest{ screenX, screenY };
+
+        const auto older = std::exchange(input->m_CursorSample, newest);
+
+        if (!older.has_value()) {
             return;
         }
 
-        const double xOffset = xPos - input->m_LastX;
-        const double yOffset = input->m_LastY - yPos;
-
-        input->m_LastX = xPos;
-        input->m_LastY = yPos;
-        // We accumulate mouse movement instead of immediately applying it to the camera.
-        input->m_MouseDelta.x += static_cast<float>(xOffset);
-        input->m_MouseDelta.y += static_cast<float>(yOffset);
+        input->m_MouseDelta.x += static_cast<float>(newest.horizontal - older->horizontal);
+        input->m_MouseDelta.y -= static_cast<float>(newest.vertical - older->vertical);
     }
 
     void Input::scrollCallback(GLFWwindow* window, double xOffset, double yOffset) {
@@ -152,7 +147,7 @@ namespace mage {
     }
 
     void Input::setCursorCaptured(bool captured) {
-        m_FirstMouse = true;
+        m_CursorSample.reset();
         m_MouseDelta = {};
 
         glfwSetInputMode(m_Window, GLFW_CURSOR, captured ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
@@ -166,7 +161,7 @@ namespace mage {
         }
 
         input->m_Focused = focused == GLFW_TRUE;
-        input->m_FirstMouse = true;
+        input->m_CursorSample.reset();
         input->m_MouseDelta = {};
         input->m_ScrollDelta = {};
         input->m_Keys = {};

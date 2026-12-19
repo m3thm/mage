@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 
 struct GLFWwindow;
 
@@ -58,18 +59,20 @@ namespace mage {
         void clearFrameEvents();
 
     private:
-        static constexpr std::size_t keyCount =
-            static_cast<std::size_t>(Key::Count);
+        static constexpr std::size_t keyCount = static_cast<std::size_t>(Key::Count);
 
         std::array<KeyState, keyCount> m_Keys{};
 
         GLFWwindow* m_Window = nullptr;
 
         bool m_Focused = false;
-        bool m_FirstMouse = true;
 
-        double m_LastX = 0.0;
-        double m_LastY = 0.0;
+        struct CursorSample {
+            double horizontal;
+            double vertical;
+        };
+
+        std::optional<CursorSample> m_CursorSample;
 
         InputDelta m_MouseDelta{};
         InputDelta m_ScrollDelta{};
