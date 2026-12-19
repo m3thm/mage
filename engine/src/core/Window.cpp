@@ -10,56 +10,77 @@ namespace mage {
     }
 
     Window::Window(const WindowDesc& desc) {
-        glfwSetErrorCallback(glfwErrorCallback);
-
-        if (!glfwInit()) {
-            Log::error("Failed to initialize GLFW");
+        if (desc.width <= 0 || desc.height <= 0 || !desc.title) {
+            Log::error("Invalid window description");
             return;
         }
 
-        m_GlfwInitialized = true;
+        glfwSetErrorCallback(glfwErrorCallback);
+        m_GlfwInitialized = glfwInit() == GLFW_TRUE;
+
+        if (!m_GlfwInitialized) {
+            Log::error("GLFW initialization failed");
+            return;
+        }
+
+#if defined(__APPLE__)
+        constexpr int majorVersion = 4;
+        constexpr int minorVersion = 1;
+        constexpr bool forwardCompatible = true;
+        constexpr bool requestDebug = false;
+#else
+        constexpr int majorVersion = 3;
+        constexpr int minorVersion = 3;
+        constexpr bool forwardCompatible = false;
+
+#ifndef NDEBUG
+        constexpr bool requestDebug = true;
+#else
+        constexpr bool requestDebug = false;
+#endif
+
+#endif
 
         glfwDefaultWindowHints();
 
+        glfwWindowHint(GLFW_CLIENT_API, GLFW_OPENGL_API);
+
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, majorVersion);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, minorVersion);
+
         glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
-    #if defined(__APPLE__)
+        glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, forwardCompatible ? GLFW_TRUE : GLFW_FALSE);
 
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
-        glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
+        glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, requestDebug ? GLFW_TRUE : GLFW_FALSE);
 
-    #else
+        auto* candidate = glfwCreateWindow(desc.width, desc.height, desc.title, nullptr, nullptr);
 
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+        if (!candidate) {
+            Log::error("Window creation failed");
 
-    #ifndef NDEBUG
+            glfwTerminate();
+            m_GlfwInitialized = false;
 
-        glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
-
-    #endif
-
-    #endif
-        m_Handle = glfwCreateWindow(desc.width, desc.height, desc.title, nullptr, nullptr);
-
-        if (!m_Handle) {
-            Log::error("Failed to create window");
             return;
         }
 
-        glfwMakeContextCurrent(m_Handle);
+        glfwMakeContextCurrent(candidate);
 
-        if (glfwGetCurrentContext() != m_Handle) {
-            Log::error("Failed to make context current");
+        if (glfwGetCurrentContext() != candidate) {
+            Log::error("Could not activate the window context");
 
-            glfwDestroyWindow(m_Handle);
-            m_Handle = nullptr;
+            glfwDestroyWindow(candidate);
+            glfwTerminate();
+            m_GlfwInitialized = false;
 
             return;
         }
 
         glfwSwapInterval(desc.vsync ? 1 : 0);
+
+        m_Handle = candidate;
+
         Log::info("Window created: ", desc.width, " x ", desc.height);
     }
 

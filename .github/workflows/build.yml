@@ -107,16 +107,11 @@ jobs:
           cp docs/RELEASE_README.md "$runtime/README.md"
           cp LICENSE.md "$runtime/"
           cp THIRD_PARTY_NOTICES.md "$runtime/"
-          cp -R licenses "$runtime/"
 
           # Verify release documentation
           test -s "$runtime/README.md"
           test -s "$runtime/LICENSE.md"
           test -s "$runtime/THIRD_PARTY_NOTICES.md"
-
-          for license in licenses/*.txt; do
-            test -s "$runtime/$license"
-          done
 
           # Create compressed package
           mkdir -p dist

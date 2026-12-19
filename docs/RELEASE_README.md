@@ -40,3 +40,10 @@ Renderer v0 is an experimental architectural milestone.
 The renderer currently supports opaque forward rendering with a maximum of eight submitted lights per frame. Render queues, state caching, frustum culling, advanced colour management, shadows and PBR are planned for later milestones.
 Passing automated builds do not guarantee runtime compatibility with every GPU, driver or operating system.
 Next up: render queues, state caching and frustum culling.
+
+## License
+
+Mage's original contributions are licensed under the MIT License.
+
+See LICENSE.md and THIRD_PARTY_NOTICES.md included with
+this release for applicable license terms and notices.

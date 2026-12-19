@@ -92,4 +92,11 @@ cmake --build build --parallel
 
 ## License
 
-Mage's original contributions are licensed under CC BY-NC 4.0. Third-party libraries, educational material and demo assets keep their own licenses. See [LICENSE.md](LICENSE.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [licenses/](licenses/).
+Mage's original contributions are licensed under the MIT License.
+
+Third-party libraries and demonstration assets retain their respective licenses. See [LICENSE.md](LICENSE.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Earlier tagged releases retain the license and notices that accompanied those releases.
+
+## Acknowledgements
+
+Mage began as an educational graphics programming project inspired by [LearnOpenGL](https://learnopengl.com/) by Joey de Vries, which remains a valuable educational reference.
