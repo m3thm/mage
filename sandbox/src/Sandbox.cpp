@@ -215,9 +215,9 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 	accentLight.type = mage::LightType::Point;
 	accentLight.position = glm::vec3(1.6f, 1.85f, 0.6f);
-	accentLight.tint = glm::vec3(0.28f, 0.72f, 1.0f);
-	accentLight.strength = 1.15f;
-	accentLight.falloffDistance = 3.2f;
+	accentLight.tint = glm::vec3(1.0f, 0.78f, 0.48f);
+	accentLight.strength = 1.8f;
+	accentLight.falloffDistance = 4.0f;
 
 	constexpr bool directionalEnabled = true;
 	constexpr bool pointEnabled = true;

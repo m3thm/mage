@@ -43,6 +43,8 @@ Copyright © Joey de Vries. [Source](https://github.com/JoeyDeVries/LearnOpenGL)
 Mage adapts tutorial material on [initialization](https://learnopengl.com/Getting-started/Hello-Window), geometry, shaders, [camera math](https://learnopengl.com/Getting-started/Camera), materials, [textures](https://learnopengl.com/Getting-started/Textures) and [lighting](https://learnopengl.com/Lighting/Multiple-lights) ([lighting maps](https://learnopengl.com/Lighting/Lighting-maps)). It has been modified and reorganized, adding resource-owning abstractions, platform infrastructure, an independent application lifecycle and cross-platform builds.
 
 As of v0.3.0, transformations, camera orientation, procedural geometry, indexed meshes, shader and texture ownership, image decoding and resource management have independent implementations. Some tutorial-derived material remains, particularly in lighting shaders, materials, light uniform uploads, the sandbox scene and rendering logic. Attribution and license requirements are retained while it is replaced.
+During Renderer v0 development, Mage replaced its previous material and light representations, uniform upload logic, lighting shaders, sandbox rendering loop and demonstration scene with independently developed implementations. The legacy rendering headers and shaders were removed. LearnOpenGL continues to serve as an educational reference for graphics programming concepts.
+The project's earlier platform and initialization code remains subject to a provenance review. These replacements do not constitute a complete provenance audit or establish commercial licensing clearance.
 
 ## Demonstration Textures
 

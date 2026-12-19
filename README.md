@@ -4,16 +4,18 @@
 
 A lightweight, cross-platform OpenGL renderer written in C++17. Mage is a personal, learning-driven project that began with [LearnOpenGL](https://learnopengl.com/) and is evolving into an independent rendering framework, with the aim of becoming the foundation of a game engine.
 
-![Mage viewport](.github/images/mage-screenshot-0.3.0.png)
+![Mage viewport](.github/images/mage-screenshot-0.4.0.png)
 
 ## Features
 
-- **Lighting:** forward Phong shading with directional, point and spot lights, attenuation and a camera flashlight
-- **Geometry and materials:** indexed and procedural meshes, diffuse and specular maps, linear and sRGB textures
-- **Resources:** move-only RAII GPU objects and generational handles with stale-handle detection
-- **Architecture:** static engine library (`mage_engine`) with a separate sandbox app, input, timing, fly camera and OpenGL debug output
+- **Rendering:** submission-based forward renderer with Phong and unlit shaders, directional, point and spot lights, and a camera-mounted flashlight.
+- **Materials:** shader handles, fixed render state, texture slots, base-colour textures, emissive colour and Phong surface parameters.
+- **Resources:** renderer-owned GPU resources, move-only RAII wrappers and typed generational handles.
+- **Uniform buffers:** separate frame, lighting and material data, with per-draw model and normal matrices.
+- **Geometry:** indexed procedural meshes, submesh ranges and local bounding boxes.
+- **Architecture:** static engine library (`mage_engine`) with a separate sandbox, input, timing, fly camera and OpenGL diagnostics.
 
-Built with OpenGL 3.3 Core, GLFW, GLAD, GLM, stb_image and CMake. Dependencies are included in `external/`.
+Built with OpenGL 3.3 Core, C++17, GLFW, GLAD, GLM, stb_image and CMake. Dependencies are included in `external/`.
 
 ## Platform Support
 
@@ -77,12 +79,13 @@ cmake --build build --parallel
 
 ## Roadmap
 
-The platform and resource foundations are complete. Mage is not yet production-ready.
-
-- [ ] Renderer submission API and uniform buffers (next)
-- [ ] Render queues, state caching and frustum culling
+- [x] Engine and sandbox separation
+- [x] Cross-platform application foundation
+- [x] GPU resource ownership and generational handles
+- [x] Renderer submission API, materials and uniform buffers
+- [ ] Render queues, state caching and frustum culling (next)
 - [ ] Dear ImGui and diagnostics
-- [ ] Framebuffers, HDR, tone mapping and MSAA
+- [ ] Framebuffers, HDR, colour management, tone mapping and MSAA
 - [ ] Skyboxes, transparency and shadow mapping
 - [ ] glTF loading and normal mapping
 - [ ] PBR and image-based lighting
