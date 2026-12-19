@@ -1,0 +1,16 @@
+#pragma once
+
+#include <mage/core/Handle.h>
+#include <cstdint>
+#include <optional>
+
+namespace mage {
+
+    struct DrawCommand {
+        std::uint64_t sortKey = 0;
+        std::uint32_t itemIndex = 0;
+    };
+
+    std::optional<std::uint64_t> makeOpaqueSortKey(ShaderHandle shader, MaterialHandle material, MeshHandle mesh, float viewDepth) noexcept;
+
+}

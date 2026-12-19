@@ -2,7 +2,8 @@
 #include <mage/core/Log.h>
 #include <mage/render/UniformData.h>
 #include <mage/gfx/FrameCommands.h>
-
+#include <algorithm>
+#include <limits>
 #include <utility>
 #include <cmath>
 #include <cassert>
@@ -173,6 +174,8 @@ namespace mage {
         m_Meshes.clear();
 
         m_Initialized = false;
+        
+        m_OpaqueQueue.clear();
     }
     
     MeshHandle Renderer::createMesh(const MeshData& data) {
@@ -388,6 +391,68 @@ namespace mage {
         return true;
     }
 
+    bool Renderer::buildOpaqueQueue() {
+        m_OpaqueQueue.clear();
+
+        if (m_Items.size() >
+            std::numeric_limits<std::uint32_t>::max()) {
+
+            Log::error("Too many submitted render items");
+            return false;
+        }
+
+        m_OpaqueQueue.reserve(m_Items.size());
+
+        bool canSort = true;
+
+        for (std::size_t i = 0; i < m_Items.size(); ++i) {
+            const RenderItem& item = m_Items[i];
+
+            const auto* mesh = m_Meshes.get(item.mesh);
+            const auto* material = m_Materials.get(item.material);
+
+            if (!mesh || !material || !materialResourcesAlive(material->desc)) {
+                continue;
+            }
+
+            const auto& bounds = mesh->getBounds();
+
+            const glm::vec3 localCenter = 0.5f * bounds.minimum + 0.5f * bounds.maximum;
+            const glm::vec4 worldCenter = item.world * glm::vec4(localCenter, 1.0f);
+            const glm::vec4 viewCenter = m_View.view * worldCenter;
+
+            const auto key = makeOpaqueSortKey(material->desc.shader, item.material, item.mesh, -viewCenter.z);
+
+            if (!key.has_value()) {
+                Log::error("Failed to construct opaque sort key");
+                return false;
+            }
+
+            m_OpaqueQueue.push_back({ *key, static_cast<std::uint32_t>(i) });
+
+            if (!material->desc.state.depthTest || !material->desc.state.depthWrite) {
+                canSort = false;
+            }
+        }
+
+        if (canSort) {
+            std::sort(
+                m_OpaqueQueue.begin(),
+                m_OpaqueQueue.end(),
+
+                [](const DrawCommand& a, const DrawCommand& b) {
+                    if (a.sortKey != b.sortKey) {
+                        return a.sortKey < b.sortKey;
+                    }
+
+                    return a.itemIndex < b.itemIndex;
+                }
+            );
+        }
+
+        return true;
+    }
+
     bool Renderer::isAlive(MaterialHandle handle) const noexcept {
         return m_Materials.contains(handle);
     }
@@ -419,6 +484,7 @@ namespace mage {
         m_View = view;
         m_Items.clear();
         m_Lights.clear();
+        m_OpaqueQueue.clear();
         m_FrameActive = true;
 
         return true;
@@ -525,7 +591,17 @@ namespace mage {
 
             m_Items.clear();
             m_Lights.clear();
+            m_OpaqueQueue.clear();
             m_FrameActive = false;
+
+            if (!buildOpaqueQueue()) {
+                m_OpaqueQueue.clear();
+                m_Items.clear();
+                m_Lights.clear();
+                m_FrameActive = false;
+
+                return false;
+            }
 
             return false;
         }
@@ -537,7 +613,9 @@ namespace mage {
 
         gfx::setWireframe(m_Wireframe);
 
-        for (const RenderItem& item : m_Items) {
+        for (const DrawCommand& command : m_OpaqueQueue) {
+            const RenderItem& item = m_Items[command.itemIndex];
+
             const auto* mesh = m_Meshes.get(item.mesh);
             const auto* material = m_Materials.get(item.material);
 
@@ -594,6 +672,7 @@ namespace mage {
 
         m_Items.clear();
         m_Lights.clear();
+        m_OpaqueQueue.clear();
         m_FrameActive = false;
 
         return true;

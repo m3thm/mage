@@ -2,7 +2,6 @@
 
 #include <mage/core/Handle.h>
 #include <mage/core/ResourcePool.h>
-
 #include <mage/gfx/GpuMesh.h>
 #include <mage/gfx/GpuTexture.h>
 #include <mage/gfx/ShaderProgram.h>
@@ -10,6 +9,7 @@
 #include <mage/render/RenderView.h>
 #include <mage/render/RenderItem.h>
 #include <mage/render/Light.h>
+#include <mage/render/DrawCommand.h>
 #include <mage/gfx/UniformBuffer.h>
 
 #include <vector>
@@ -77,7 +77,10 @@ namespace mage {
 
         RenderView m_View;
         std::vector<RenderItem> m_Items;
+        std::vector<DrawCommand> m_OpaqueQueue;
         std::vector<Light> m_Lights;
+
+        bool buildOpaqueQueue();
 
         int m_Width = 0;
         int m_Height = 0;
