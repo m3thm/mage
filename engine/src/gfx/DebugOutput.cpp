@@ -1,6 +1,7 @@
 #include <mage/gfx/DebugOutput.h>
 #include <mage/core/Log.h>
 #include <glad/glad.h>
+#include <array>
 
 namespace mage::gfx {
 
@@ -49,49 +50,79 @@ namespace mage::gfx {
 			return false;
 		}
 
-		glEnable(GL_DEBUG_OUTPUT);
-		glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
+		constexpr std::array<GLenum, 3> reportedSeverities{ GL_DEBUG_SEVERITY_HIGH, GL_DEBUG_SEVERITY_MEDIUM, GL_DEBUG_SEVERITY_LOW };
+
+		glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DONT_CARE, 0, nullptr, GL_FALSE);
+
+		for (GLenum severity : reportedSeverities) {
+			glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, severity, 0, nullptr, GL_TRUE);
+		}
 
 		glDebugMessageCallback(debugCallback, nullptr);
 
-		glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DONT_CARE, 0, nullptr, GL_TRUE);
-		glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DEBUG_SEVERITY_NOTIFICATION, 0, nullptr, GL_FALSE);
+		glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
+		glEnable(GL_DEBUG_OUTPUT);
 
 		Log::info("OpenGL debug output enabled");
 
 		return true;
 	}
+
+#ifndef NDEBUG
+
+	namespace {
+
+		struct ErrorDescription {
+			GLenum code;
+			const char* description;
+		};
+
+		constexpr std::array<ErrorDescription, 5>
+			errorDescriptions{ {
+				{
+					GL_INVALID_ENUM,
+					"Unsupported enumeration value"
+				},
+				{
+					GL_INVALID_VALUE,
+					"Parameter outside its valid range"
+				},
+				{
+					GL_INVALID_OPERATION,
+					"Operation incompatible with current GL state"
+				},
+				{
+					GL_INVALID_FRAMEBUFFER_OPERATION,
+					"Framebuffer is incomplete"
+				},
+				{
+					GL_OUT_OF_MEMORY,
+					"Graphics memory allocation failed"
+				}
+			} };
+
+		const char* describeError(GLenum code) noexcept {
+			for (const auto& entry : errorDescriptions) {
+				if (entry.code == code) {
+					return entry.description;
+				}
+			}
+
+			return "Unclassified OpenGL error";
+		}
+
+	}
+
+#endif
+
 	void checkErrors(const char* location) {
 #ifndef NDEBUG
 
-		GLenum error;
+		for (GLenum pending = glGetError();
+			pending != GL_NO_ERROR;
+			pending = glGetError()) {
 
-		while ((error = glGetError()) != GL_NO_ERROR) {
-			const char* name = "GL_UNKNOWN_ERROR";
-
-			switch (error) {
-			case GL_INVALID_ENUM:
-				name = "GL_INVALID_ENUM";
-				break;
-
-			case GL_INVALID_VALUE:
-				name = "GL_INVALID_VALUE";
-				break;
-
-			case GL_INVALID_OPERATION:
-				name = "GL_INVALID_OPERATION";
-				break;
-
-			case GL_INVALID_FRAMEBUFFER_OPERATION:
-				name = "GL_INVALID_FRAMEBUFFER_OPERATION";
-				break;
-
-			case GL_OUT_OF_MEMORY:
-				name = "GL_OUT_OF_MEMORY";
-				break;
-			}
-
-			Log::error("OpenGL: ", name, " at ", location);
+			Log::error("OpenGL error ", static_cast<unsigned int>(pending), ": ", describeError(pending), " at ", location);
 		}
 
 #else

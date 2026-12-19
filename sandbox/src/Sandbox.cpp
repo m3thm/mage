@@ -1,349 +1,327 @@
 #include "Sandbox.h"
+
 #include <mage/core/Application.h>
 #include <mage/core/Input.h>
 #include <mage/core/Window.h>
-#include <mage/gfx/ShaderProgram.h>
-#include <mage/gfx/GpuMesh.h>
-#include <mage/gfx/GpuTexture.h>
+#include <mage/core/Log.h>
+#include <mage/core/Paths.h>
+#include <mage/core/Transform.h>
+#include <mage/core/Handle.h>
+#include <mage/core/MeshBuilder.h>
+#include <mage/core/TextureData.h>
 #include <mage/assets/ImageLoader.h>
-#include <mage/gfx/FrameCommands.h>
-#include <mage/gfx/DebugOutput.h>
+#include <mage/render/Renderer.h>
 #include <mage/render/Camera.h>
 #include <mage/render/FlyCameraController.h>
 #include <mage/render/Material.h>
 #include <mage/render/Light.h>
-#include <mage/core/MeshBuilder.h>
-#include <mage/core/ResourcePool.h>
-#include <vector>
-#include <cassert>
+#include <mage/render/RenderView.h>
+#include <mage/gfx/DebugOutput.h>
 #include <glm/glm.hpp>
-#include <glm/gtc/matrix_transform.hpp>
-#include <mage/core/Paths.h>
-#include <iterator>
-#include <array>
-#include <string>
-#include <cmath>
-#include <utility>
+#include <glm/gtc/quaternion.hpp>
+#include <vector>
+#include <cstdint>
 
-using mage::Camera;
-using mage::ShaderProgram;
-using mage::GpuMesh;
-using mage::Material;
-using mage::Light;
-using mage::LightType;
-using mage::Input;
-using mage::Key;
-using mage::Window;
-using mage::FlyCameraController;
-using mage::Vertex;
-using mage::GpuTexture;
-using mage::TextureData;
-using mage::TextureEncoding;
-using mage::ResourcePool;
+namespace {
 
-namespace ImageLoader = mage::ImageLoader;
+	struct SceneObject {
+		mage::Transform transform;
 
-// handle keyboard input
-static void processInput(Window& window, const Input& input, bool& flashlightEnabled) {
-	if (!input.isFocused()) {
-		return;
-	}
+		mage::MeshHandle mesh;
+		mage::MaterialHandle material;
 
-	if (input.pressed(Key::Escape)) {
-		window.requestClose();
-	}
+		std::uint32_t flags = 0;
+	};
 
-	if (input.held(Key::F1) || input.pressed(Key::F1)) {
-		mage::gfx::setWireframe(false);
-	}
+	struct Scene {
+		std::vector<SceneObject> objects;
+		std::vector<mage::Light> lights;
 
-	if (input.held(Key::F2) || input.pressed(Key::F2)) {
-		mage::gfx::setWireframe(true);
-	}
+		mage::Light flashlight;
+		bool flashlightEnabled = false;
+	};
 
-	if (input.pressed(Key::L)) {
-		flashlightEnabled = !flashlightEnabled;
+	bool submitScene(const Scene& scene, const mage::RenderView& view, mage::Renderer& renderer) {
+		if (!renderer.beginFrame(view)) {
+			return false;
+		}
+
+		bool allAccepted = true;
+
+		for (const auto& light : scene.lights) {
+			if (!renderer.submitLight(light)) {
+				allAccepted = false;
+			}
+		}
+
+		if (scene.flashlightEnabled) {
+			if (!renderer.submitLight(scene.flashlight)) {
+				allAccepted = false;
+			}
+		}
+
+		for (const auto& object : scene.objects) {
+			const mage::RenderItem item{ object.mesh, object.material, object.transform.getMatrix(), object.flags };
+
+			if (!renderer.submit(item)) {
+				allAccepted = false;
+			}
+		}
+
+		const bool completed = renderer.endFrame();
+
+		return allAccepted && completed;
 	}
 }
 
 int runSandbox(mage::Application& app, bool debugOutputEnabled) {
-	const auto root = mage::Paths::executableDirectory();
+	using namespace mage;
+
+	Renderer renderer;
+
+	if (!renderer.init()) {
+		return -1;
+	}
+
+	const auto root = Paths::executableDirectory();
+
 	const auto shaderDir = root / "shaders";
+
 	const auto textureDir = root / "assets" / "textures";
 
-	Camera camera(glm::vec3(0.0f, 0.0f, 4.0f));
+	const auto shader = renderer.createShader(shaderDir / "phong.vert", shaderDir / "phong.frag");
+	const auto unlitShader = renderer.createShader(shaderDir / "unlit.vert", shaderDir / "unlit.frag");
 
-	auto lightingShader = ShaderProgram::fromFiles(shaderDir / "lighting.vert", shaderDir / "lighting.frag");
+	const auto mesh = renderer.createMesh(MeshBuilder::makeCube());
 
-	if (!lightingShader.isValid()) {
+	if (!shader.valid() || !unlitShader.valid() || !mesh.valid()) {
 		return -1;
 	}
 
-	auto lampShader = ShaderProgram::fromFiles(shaderDir / "lamp.vert", shaderDir / "lamp.frag");
+	TextureHandle crateTexture;
 
-	if (!lampShader.isValid()) {
-		return -1;
-	}
-
-	const auto cubeData = mage::MeshBuilder::makeCube();
-
-#ifndef NDEBUG
-
-	assert(cubeData.vertices.size() == 24);
-	assert(cubeData.indices.size() == 36);
-	assert(cubeData.submeshes.size() == 1);
-
-	assert(cubeData.submeshes[0].firstIndex == 0);
-	assert(cubeData.submeshes[0].indexCount == 36);
-
-	assert(cubeData.bounds.isValid());
-
-	assert(glm::length(cubeData.bounds.minimum - glm::vec3(-0.5f)) < 1e-5f);
-	assert(glm::length(cubeData.bounds.maximum - glm::vec3(0.5f)) < 1e-5f);
-
-	for (std::size_t i = 0;
-		i < cubeData.indices.size();
-		i += 3) {
-
-		const Vertex& a = cubeData.vertices.at(cubeData.indices[i]);
-		const Vertex& b = cubeData.vertices.at(cubeData.indices[i + 1]);
-		const Vertex& c = cubeData.vertices.at(cubeData.indices[i + 2]);
-		const glm::vec3 geometricNormal = glm::cross(b.position - a.position, c.position - a.position);
-
-		assert(glm::dot(geometricNormal, a.normal) > 0.0f);
-	}
-
-	for (const auto& vertex : cubeData.vertices) {
-		const glm::vec3 tangent(vertex.tangent);
-
-		assert(std::abs(glm::length(vertex.normal) - 1.0f) < 1e-5f);
-		assert(std::abs(glm::length(tangent) - 1.0f) < 1e-5f);
-		assert(std::abs(glm::dot(vertex.normal, tangent)) < 1e-5f);
-		assert(vertex.tangent.w == 1.0f);
-	}
-
-#endif
-
-	mage::ResourcePool<GpuMesh, mage::MeshTag> meshPool;
-
-	GpuMesh uploadedMesh(cubeData);
-
-	if (!uploadedMesh.isValid()) {
-		return -1;
-	}
-
-	const mage::MeshHandle cubeHandle =
-		meshPool.add(std::move(uploadedMesh));
-
-	// load the maps. Texture owns the GPU resource and frees it on scope exit.
-	GpuTexture diffuseMap(ImageLoader::loadRGBA8(
-			textureDir / "Wood_Crate_001_basecolor.jpg",
-
-			// Temporary compatibility with the legacy
-			// lighting and display pipeline.
-			TextureEncoding::Linear,
-
-			ImageLoader::RowOrder::BottomFirst
-		)
-	);
-
-	TextureData specularData;
-
-	specularData.width = 1;
-	specularData.height = 1;
-	specularData.encoding = TextureEncoding::Linear;
-	specularData.pixels = {64, 64, 64, 255};
-
-	GpuTexture specularMap(specularData);
-
-	if (!diffuseMap.isValid() || !specularMap.isValid()) {
-		return -1;
-	}
-
-	const Material container{ diffuseMap, specularMap, 32.0f };
-
-	const glm::vec3 cubePositions[] = {
-	{ 0.0f,  0.0f,   0.0f },
-	{ 2.0f,  0.0f,  -3.0f },
-	{ -2.0f,  0.0f,  -4.0f },
-	{ 1.5f,  1.0f,  -7.0f },
-	{ -1.5f, -1.0f,  -9.0f },
-	{ 3.0f,  0.0f, -12.0f },
-	{ -3.0f,  0.0f, -15.0f }
-	};
-
-	// Must match MAX_LIGHTS in lighting.frag.
-	constexpr std::size_t maxLights = 8;
-
-	std::array<Light, 6> lights{};
-
-	static_assert(lights.size() <= maxLights, "Too many lights for the lighting shader");
-
-	Light& sun = lights[0];
-
-	sun.type = LightType::Directional;
-	sun.direction = glm::vec3(-0.2f, -1.0f, -0.3f);
-	sun.ambient = glm::vec3(0.08f);
-	sun.diffuse = glm::vec3(0.3f);
-	sun.specular = glm::vec3(0.2f);
-
-	const glm::vec3 pointPositions[] = {
-		{ 1.0f,  0.7f,   0.7f },
-		{ -2.5f,  1.0f,  -2.5f },
-		{ 2.5f,  1.5f,  -8.0f },
-		{ -2.0f,  0.5f, -12.0f }
-	};
-
-	const glm::vec3 pointColors[] = {
-		{ 1.0f, 0.2f, 0.2f },  // Red
-		{ 0.2f, 0.4f, 1.0f },  // Blue
-		{ 0.2f, 1.0f, 0.4f },  // Green
-		{ 1.0f, 0.6f, 0.2f }   // Orange
-	};
-
-	static_assert(std::size(pointPositions) == std::size(pointColors), "Point light position and colour counts must match");
-	static_assert(std::size(pointPositions) + 2 == lights.size(), "Light array must fit point lights, sun and flashlight");
-
-	for (std::size_t i = 0; i < std::size(pointPositions); ++i)
 	{
-		Light& point = lights[i + 1];
+		const TextureData pixels = ImageLoader::loadRGBA8(textureDir / "Wood_Crate_001_basecolor.jpg", TextureEncoding::Linear, ImageLoader::RowOrder::BottomFirst);
 
-		point.type = LightType::Point;
-		point.position = pointPositions[i];
+		if (!pixels.isValid()) {
+			Log::error("Failed to load crate image");
+			return -1;
+		}
 
-		point.ambient = pointColors[i] * 0.01f;
-		point.diffuse = pointColors[i] * 0.8f;
-		point.specular = pointColors[i];
-
-		point.constant = 1.0f;
-		point.linear = 0.09f;
-		point.quadratic = 0.032f;
+		crateTexture = renderer.createTexture(pixels);
 	}
 
-	Light& flashlight = lights.back();
-
-	flashlight.type = LightType::Spot;
-
-	flashlight.ambient = glm::vec3(0.0f);
-	flashlight.diffuse = glm::vec3(1.0f);
-	flashlight.specular = glm::vec3(1.0f);
-
-	flashlight.constant = 1.0f;
-	flashlight.linear = 0.09f;
-	flashlight.quadratic = 0.032f;
-
-	flashlight.innerAngle = 12.5f;
-	flashlight.outerAngle = 17.5f;
-
-	bool flashlightEnabled = true;
-
-	FlyCameraController cameraController;
-
-	if (!debugOutputEnabled) {
-		mage::gfx::checkErrors("Renderer initialization");
+	if (!crateTexture.valid()) {
+		Log::error("Failed to create crate texture");
+		return -1;
 	}
 
-	// Render loop
+	MaterialDesc teal;
+	teal.shader = shader;
+	teal.params.baseColor = glm::vec4(0.15f, 0.55f, 0.55f, 1.0f);
+	teal.params.specularStrength = 0.35f;
+	teal.params.shininess = 54.0f;
+
+	MaterialDesc amber;
+	amber.shader = shader;
+	amber.params.baseColor = glm::vec4(0.84f, 0.43f, 0.12f, 1.0f);
+	amber.params.specularStrength = 0.12f;
+	amber.params.shininess = 9.0f;
+
+	const auto materialA = renderer.createMaterial(teal);
+
+	const auto materialB = renderer.createMaterial(amber);
+
+	if (!materialA.valid() || !materialB.valid()) {
+		return -1;
+	}
+
+	MaterialDesc crate;
+
+	crate.shader = shader;
+
+	crate.textures[slotIndex(TextureSlot::BaseColor)] = crateTexture;
+
+	crate.params.baseColor = glm::vec4(1.0f);
+	crate.params.specularStrength = 0.10f;
+	crate.params.shininess = 12.0f;
+
+	const auto crateMaterial = renderer.createMaterial(crate);
+
+	if (!crateMaterial.valid()) {
+		return -1;
+	}
+
+	MaterialDesc ground;
+
+	ground.shader = shader;
+
+	ground.params.baseColor = glm::vec4(0.24f, 0.28f, 0.33f, 1.0f);
+
+	ground.params.specularStrength = 0.04f;
+	ground.params.shininess = 12.0f;
+
+	const auto groundMaterial = renderer.createMaterial(ground);
+
+	if (!groundMaterial.valid()) {
+		return -1;
+	}
+
+	// Add the scene and application loop below.
+	Scene scene;
+
+	scene.objects.resize(2);
+
+	scene.objects[0].mesh = mesh;
+	scene.objects[0].material = materialA;
+
+	scene.objects[0].transform.setPosition(glm::vec3(-1.15f, 0.3f, 0.0f));
+
+	scene.objects[1].mesh = mesh;
+	scene.objects[1].material = materialB;
+	scene.objects[1].transform.setPosition(glm::vec3(1.05f, 0.65f, -0.8f));
+	scene.objects[1].transform.setScale(glm::vec3(0.85f, 1.4f, 0.85f));
+	scene.objects[0].transform.setRotation(glm::angleAxis(glm::radians(27.0f), glm::normalize(glm::vec3(0.4f, 1.0f, 0.15f))));
+	scene.objects[1].transform.setRotation(glm::angleAxis(glm::radians(-34.0f), glm::normalize(glm::vec3(0.3f, 1.0f, 0.5f))));
+
+	SceneObject floorObject;
+
+	floorObject.mesh = mesh;
+	floorObject.material = groundMaterial;
+
+	floorObject.transform.setPosition(glm::vec3(0.0f, -1.2f, -1.6f));
+	floorObject.transform.setScale(glm::vec3(7.5f, 0.4f, 7.0f));
+
+	scene.objects.push_back(floorObject);
+
+	SceneObject crateObject;
+
+	crateObject.mesh = mesh;
+	crateObject.material = crateMaterial;
+
+	crateObject.transform.setPosition(glm::vec3(0.0f, -0.45f, -2.2f));
+	crateObject.transform.setScale(glm::vec3(1.1f));
+
+	scene.objects.push_back(crateObject);
+
+	mage::Light keyLight;
+
+	keyLight.type = mage::LightType::Directional;
+	keyLight.rayDirection =	glm::vec3(-0.55f, -0.8f, -0.7f);
+	keyLight.tint = glm::vec3(1.0f, 0.94f, 0.82f);
+	keyLight.strength = 0.32f;
+
+	mage::Light accentLight;
+
+	accentLight.type = mage::LightType::Point;
+	accentLight.position = glm::vec3(1.6f, 1.85f, 0.6f);
+	accentLight.tint = glm::vec3(1.0f, 0.78f, 0.48f);
+	accentLight.strength = 1.8f;
+	accentLight.falloffDistance = 4.0f;
+
+	constexpr bool directionalEnabled = true;
+	constexpr bool pointEnabled = true;
+
+	if (directionalEnabled) {
+		scene.lights.push_back(keyLight);
+	}
+
+	if (pointEnabled) {
+		scene.lights.push_back(accentLight);
+
+		MaterialDesc marker;
+
+		marker.shader = unlitShader;
+
+		marker.params.baseColor = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+		marker.params.emissive = glm::vec4(accentLight.tint, 0.0f);
+
+		const auto markerMaterial = renderer.createMaterial(marker);
+
+		if (!markerMaterial.valid()) {
+			return -1;
+		}
+
+		SceneObject markerObject;
+
+		markerObject.mesh = mesh;
+		markerObject.material = markerMaterial;
+		markerObject.transform.setPosition(accentLight.position);
+		markerObject.transform.setScale(glm::vec3(0.14f));
+
+		scene.objects.push_back(markerObject);
+	}
+
+	scene.flashlight.type = LightType::Spot;
+
+	scene.flashlight.tint = glm::vec3(0.93f, 0.97f, 1.0f);
+
+	scene.flashlight.strength = 1.2f;
+	scene.flashlight.falloffDistance = 4.5f;
+
+	scene.flashlight.innerHalfAngleDegrees = 8.0f;
+	scene.flashlight.outerHalfAngleDegrees = 19.0f;
+
+	Camera camera(glm::vec3(0.0f, 0.8f, 5.5f));
+
+	FlyCameraController controller;
+
+	float elapsedTime = 0.0f;
+
 	return app.run(
-
 		[&](Window& window,
 			const Input& input,
 			float deltaTime) {
-				processInput(window, input, flashlightEnabled);
-				cameraController.update(camera, input, deltaTime);
-			},
 
-		[&](mage::FramebufferSize size) {
-			const GpuMesh* cubeMesh = meshPool.get(cubeHandle);
+				elapsedTime += deltaTime;
 
-			assert(cubeMesh != nullptr);
-
-			if (!cubeMesh) {
-				return;
-			}
-
-			const int width = size.width;
-			const int height = size.height;
-
-			mage::gfx::clearFrame(width, height, 0.1f, 0.1f, 0.1f, 1.0f);
-
-			// calculate the camera matrices once per frame
-			glm::mat4 view = camera.getViewMatrix();
-
-			const float aspectRatio = static_cast<float>(width) / static_cast<float>(height);
-			const glm::mat4 projection = camera.getProjectionMatrix(aspectRatio);
-
-			// Update the camera-mounted flashlight.
-			flashlight.position = camera.getPosition();
-			flashlight.direction = camera.getFront();
-
-			// The flashlight is the last element in our array.
-			// Exclude it from the active count when switched off.
-			const std::size_t activeLightCount = lights.size() - (flashlightEnabled ? 0 : 1);
-
-			lightingShader.activate();
-
-			// Upload shared material properties.
-			container.upload(lightingShader, "uMaterial");
-
-			// Tell the shader how many lights to evaluate.
-			lightingShader.write("uLightCount", static_cast<int>(activeLightCount));
-
-			// Upload every active light.
-			for (std::size_t i = 0; i < activeLightCount; ++i)
-			{
-				lights[i].upload(lightingShader, "uLights[" + std::to_string(i) + "]");
-			}
-
-			lightingShader.write("uViewPos", camera.getPosition());
-
-			// Camera matrices are shared by all objects.
-			lightingShader.write("uView", view);
-			lightingShader.write("uProjection", projection);
-
-			// Draw each instance of the cube mesh.
-			for (std::size_t i = 0; i < std::size(cubePositions); ++i) {
-				glm::mat4 model(1.0f);
-
-				model = glm::translate(model, cubePositions[i]);
-
-				float angle = 20.0f * static_cast<float>(i);
-				model = glm::rotate(model, glm::radians(angle), glm::vec3(1.0f, 0.3f, 0.5f));
-
-				glm::mat3 normalMatrix = glm::transpose(glm::inverse(glm::mat3(model)));
-
-				lightingShader.write("uModel", model);
-				lightingShader.write("uNormalMatrix", normalMatrix);
-
-				cubeMesh->drawSubmesh(0);
-			}
-
-			// Render visual markers for the point lights.
-			lampShader.activate();
-
-			// These matrices are shared by all lamp instances.
-			lampShader.write("uView", view);
-			lampShader.write("uProjection", projection);
-
-			for (std::size_t i = 0; i < activeLightCount; ++i) {
-				const Light& light = lights[i];
-
-				// Only point lights need visible lamp markers.
-				if (light.type != LightType::Point)
-				{
-					continue;
+				if (input.pressed(Key::Escape)) {
+					window.requestClose();
 				}
 
-				lampShader.write("uLightColor", light.diffuse);
-				glm::mat4 lampModel(1.0f);
-				lampModel = glm::translate(lampModel, light.position);
-				lampModel = glm::scale(lampModel, glm::vec3(0.2f));
-				lampShader.write("uModel", lampModel);
-				cubeMesh->drawSubmesh(0);
+				if (input.pressed(Key::F1)) {
+					renderer.setWireframe(false);
+				}
+
+				if (input.pressed(Key::F2)) {
+					renderer.setWireframe(true);
+				}
+
+				if (input.pressed(Key::L)) {
+					scene.flashlightEnabled = !scene.flashlightEnabled;
+				}
+
+				controller.update(camera, input, deltaTime);
+		},
+
+		[&](FramebufferSize size) {
+			renderer.onResize(size.width, size.height);
+
+			const float aspect = static_cast<float>(size.width) / static_cast<float>(size.height);
+
+			RenderView view;
+
+			view.view = camera.getViewMatrix();
+			view.projection = camera.getProjectionMatrix(aspect);
+			view.position = camera.getPosition();
+
+			view.nearPlane = camera.getNearPlane();
+			view.farPlane = camera.getFarPlane();
+
+			view.timeSeconds = elapsedTime;
+
+			if (scene.flashlightEnabled) {
+				scene.flashlight.position = camera.getPosition();
+
+				scene.flashlight.rayDirection = camera.getFront();
+			}
+
+			if (!submitScene(scene, view, renderer)) {
+				Log::error("Scene submission or rendering failed");
 			}
 
 			if (!debugOutputEnabled) {
-				mage::gfx::checkErrors("End of frame");
+				gfx::checkErrors("Renderer preview frame");
 			}
 		}
 	);

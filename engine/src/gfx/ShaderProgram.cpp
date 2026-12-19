@@ -186,8 +186,9 @@ namespace mage {
         ShaderProgram result;
 
         result.m_Locations = std::make_unique<UniformCache>();
-
         result.m_Program = candidate.relinquish();
+        result.m_ModelLocation = glGetUniformLocation(result.m_Program, "uModel");
+        result.m_NormalMatrixLocation = glGetUniformLocation(result.m_Program, "uNormalMatrix");
 
         return result;
     }
@@ -195,8 +196,11 @@ namespace mage {
     void ShaderProgram::release() noexcept {
         if (m_Program != 0) {
             glDeleteProgram(m_Program);
-            m_Program = 0;
         }
+
+        m_Program = 0;
+        m_ModelLocation = -1;
+        m_NormalMatrixLocation = -1;
 
         m_Locations.reset();
     }
@@ -207,6 +211,8 @@ namespace mage {
 
     ShaderProgram::ShaderProgram(ShaderProgram&& other) noexcept
         : m_Program(std::exchange(other.m_Program, 0u)),
+        m_ModelLocation(std::exchange(other.m_ModelLocation, -1)),
+        m_NormalMatrixLocation(std::exchange(other.m_NormalMatrixLocation, -1)),
         m_Locations(std::move(other.m_Locations)) {}
 
     ShaderProgram& ShaderProgram::operator=(ShaderProgram&& other) noexcept {
@@ -214,6 +220,8 @@ namespace mage {
             release();
             m_Program = std::exchange(other.m_Program, 0u);
             m_Locations = std::move(other.m_Locations);
+            m_ModelLocation = std::exchange(other.m_ModelLocation, -1);
+            m_NormalMatrixLocation = std::exchange(other.m_NormalMatrixLocation, -1);
         }
 
         return *this;
@@ -302,4 +310,78 @@ namespace mage {
             glUniformMatrix4fv(location, 1, GL_FALSE, glm::value_ptr(value));
         }
     }
+
+    bool ShaderProgram::hasUniformBlock(const char* blockName) const {
+        if (!isValid() || !blockName) {
+            return false;
+        }
+
+        const GLuint index = glGetUniformBlockIndex(m_Program, blockName);
+
+        return index != GL_INVALID_INDEX;
+    }
+
+    bool ShaderProgram::connectUniformBlock(const char* blockName, unsigned int binding, std::size_t expectedSize) const
+    {
+        if (!isValid()) {
+            return false;
+        }
+
+        const GLuint index = glGetUniformBlockIndex(m_Program, blockName);
+
+        if (index == GL_INVALID_INDEX) {
+            Log::error("Required uniform block missing: ", blockName);
+            return false;
+        }
+
+        GLint actualSize = 0;
+
+        glGetActiveUniformBlockiv(m_Program, index, GL_UNIFORM_BLOCK_DATA_SIZE, &actualSize);
+
+        if (actualSize <= 0 || static_cast<std::size_t>(actualSize) != expectedSize) {
+
+            Log::error("Uniform block layout size mismatch: ", blockName);
+
+            return false;
+        }
+
+        glUniformBlockBinding(m_Program, index, binding);
+
+        return glGetError() == GL_NO_ERROR;
+    }
+
+    bool ShaderProgram::hasModelMatrix() const noexcept {
+        return m_ModelLocation >= 0;
+    }
+
+    bool ShaderProgram::hasNormalMatrix() const noexcept {
+        return m_NormalMatrixLocation >= 0;
+    }
+
+    void ShaderProgram::writeModel(const glm::mat4& value) const {
+        if (hasModelMatrix()) {
+            glUniformMatrix4fv(
+                m_ModelLocation,
+                1,
+                GL_FALSE,
+                glm::value_ptr(value)
+            );
+        }
+    }
+
+    void ShaderProgram::writeNormalMatrix(const glm::mat3& value) const {
+        if (hasNormalMatrix()) {
+            glUniformMatrix3fv(
+                m_NormalMatrixLocation,
+                1,
+                GL_FALSE,
+                glm::value_ptr(value)
+            );
+        }
+    }
+
+    void ShaderProgram::deactivate() {
+        glUseProgram(0);
+    }
+
 }

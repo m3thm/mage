@@ -73,11 +73,16 @@ jobs:
         run: |
           runtime="build/sandbox/bin/${{ matrix.config }}"
 
-          test -f "$runtime/shaders/lighting.vert"
-          test -f "$runtime/shaders/lighting.frag"
-          test -f "$runtime/shaders/lamp.vert"
-          test -f "$runtime/shaders/lamp.frag"
-          test -f "$runtime/assets/textures/Wood_Crate_001_basecolor.jpg"
+          test -s "$runtime/shaders/phong.vert"
+          test -s "$runtime/shaders/phong.frag"
+          test -s "$runtime/shaders/unlit.vert"
+          test -s "$runtime/shaders/unlit.frag"
+
+          test -s "$runtime/assets/textures/Wood_Crate_001_basecolor.jpg"
+
+          for shader in basic.vert basic.frag lighting.vert lighting.frag lamp.vert lamp.frag; do
+            test ! -e "$runtime/shaders/$shader"
+          done
 
       - name: Package Release build
         if: matrix.config == 'Release' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
@@ -102,16 +107,11 @@ jobs:
           cp docs/RELEASE_README.md "$runtime/README.md"
           cp LICENSE.md "$runtime/"
           cp THIRD_PARTY_NOTICES.md "$runtime/"
-          cp -R licenses "$runtime/"
 
           # Verify release documentation
           test -s "$runtime/README.md"
           test -s "$runtime/LICENSE.md"
           test -s "$runtime/THIRD_PARTY_NOTICES.md"
-
-          for license in licenses/*.txt; do
-            test -s "$runtime/$license"
-          done
 
           # Create compressed package
           mkdir -p dist

@@ -4,7 +4,6 @@
 #include <mage/core/Log.h>
 #include <mage/gfx/Context.h>
 #include <mage/gfx/DebugOutput.h>
-#include <mage/gfx/FrameCommands.h>
 #include <exception>
 
 int main() {
@@ -34,8 +33,6 @@ int main() {
         mage::Log::info("Using OpenGL error-checking fallback");
     }
 #endif
-
-    mage::gfx::enableDepthTesting();
 
     app.getInput().setCursorCaptured(true);
 

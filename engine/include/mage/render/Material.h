@@ -1,35 +1,48 @@
 #pragma once
 
-#include <mage/gfx/ShaderProgram.h>
-#include <mage/gfx/GpuTexture.h>
-#include <string>
-#include <cassert>
-#include <cmath>
+#include <mage/core/Handle.h>
+#include <mage/gfx/RenderState.h>
+#include <mage/gfx/UniformBuffer.h>
+
+#include <glm/glm.hpp>
+#include <array>
+#include <cstddef>
 
 namespace mage {
-    class Material {
-    public:
-        Material(const GpuTexture& diffuse, const GpuTexture& specular, float shininess = 32.0f) : m_Diffuse(&diffuse), m_Specular(&specular), m_Shininess(shininess)
-        {
-            assert(diffuse.isValid());
-            assert(specular.isValid());
-            assert(std::isfinite(shininess) && shininess > 0.0f);
-        }
 
-        void upload(const ShaderProgram& shader, const std::string& name) const {
-            m_Diffuse->bindToUnit(0);
-            m_Specular->bindToUnit(1);
+    enum class TextureSlot : std::size_t {
+        BaseColor = 0,
+        Normal = 1,
+        MetallicRoughness = 2,
+        Occlusion = 3,
+        Emissive = 4,
 
-            shader.write(name + ".diffuse", 0);
-            shader.write(name + ".specular", 1);
-            shader.write(name + ".shininess", m_Shininess);
-        }
+        Count = 5
+    };
 
-    private:
-        // Non-owning texture references.
-        const GpuTexture* m_Diffuse;
-        const GpuTexture* m_Specular;
+    constexpr std::size_t slotIndex(TextureSlot slot) noexcept {
+        return static_cast<std::size_t>(slot);
+    }
 
-        float m_Shininess;
+    using MaterialTextures = std::array<TextureHandle, slotIndex(TextureSlot::Count)>;
+
+    struct MaterialParams {
+        glm::vec4 baseColor{ 1.0f };
+        glm::vec4 emissive{ 0.0f };
+
+        float specularStrength = 0.2f;
+        float shininess = 16.0f;
+    };
+
+    struct MaterialDesc {
+        ShaderHandle shader{};
+        RenderState state{};
+        MaterialTextures textures{};
+        MaterialParams params{};
+    };
+
+    struct Material {
+        MaterialDesc desc;
+        UniformBuffer parameters;
     };
 }

@@ -1,21 +1,10 @@
 add_library(mage_engine STATIC
-    
-    
-    
-
     src/render/Camera.cpp
-
     src/assets/stb_image.cpp
 
-    
-    
-    
-
     include/mage/render/Camera.h
-    include/mage/render/Material.h
     include/mage/render/Light.h
 
-    
     include/mage/core/Log.h
 
     include/mage/gfx/DebugOutput.h
@@ -75,6 +64,19 @@ add_library(mage_engine STATIC
     
     include/mage/core/Handle.h
     include/mage/core/ResourcePool.h
+
+    include/mage/render/Renderer.h
+    src/render/Renderer.cpp
+    
+    include/mage/gfx/RenderState.h
+    include/mage/render/Material.h
+
+    include/mage/gfx/UniformBuffer.h
+    src/gfx/UniformBuffer.cpp
+    
+    include/mage/render/UniformData.h
+    include/mage/render/RenderView.h
+    include/mage/render/RenderItem.h
 )
 
 target_include_directories(mage_engine PUBLIC

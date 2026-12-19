@@ -1,24 +1,22 @@
-# MAGE - License
+﻿MIT License
 
-Copyright © 2026 Methum Kumarasinghe.
+Copyright (c) 2026 Methum Kumarasinghe
 
-## Project License
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-Original contributions to mage are licensed under the Creative Commons Attribution-NonCommercial 4.0 International License (CC BY-NC 4.0).
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
 
-- License: https://creativecommons.org/licenses/by-nc/4.0/
-- Full license text: [licenses/CC-BY-NC-4.0.txt](licenses/CC-BY-NC-4.0.txt)
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 
-Mage is developed as a personal, educational graphics programming project.
-
-## Third-Party Materials
-
-Mage incorporates third-party libraries, tutorial-derived code, and demonstration assets.
-
-These components remain subject to their respective copyright notices and license terms. The project license does not replace or modify the licenses applicable to third-party materials.
-
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the [licenses](licenses/) directory for further information.
-
-## Disclaimer
-
-Mage is provided as-is, without warranties or guarantees of any kind. It is an experimental renderer under active development and is not intended for production-critical use.

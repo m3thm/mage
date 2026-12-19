@@ -1,14 +1,15 @@
-# MAGE v0.3.0 — Resource Foundations
+# MAGE v0.4.0 — Renderer v0
 
 A lightweight, experimental OpenGL renderer written in modern C++. [Repository](https://github.com/m3thm/mage)
 
 ## Features
 
-- **Rendering:** multi-light Phong forward rendering, textured materials, indexed geometry, solid and wireframe modes
-- **Camera:** quaternion fly camera, frame-rate-independent movement and flashlight
-- **Geometry:** structured vertices, procedural cubes, submesh ranges and local bounding boxes
-- **Resources:** automatic GPU resource cleanup, pooled typed handles and stale-handle detection
-- **Architecture:** cross-platform app framework, independent image decoding and executable-relative asset loading
+- **Renderer:** centralized resource ownership and submission-based forward rendering.
+- **Lighting:** Phong shading with directional, point and spot lights, distance attenuation and a camera-mounted flashlight.
+- **Materials:** shader-backed materials with texture slots, render state, uniform buffers and unlit rendering.
+- **Geometry:** indexed procedural meshes, submeshes and local bounding boxes.
+- **Resources:** typed generational handles and automatic GPU resource cleanup.
+- **Architecture:** cross-platform application framework and executable-relative asset loading.
 
 ## Getting Started
 
@@ -35,6 +36,14 @@ If Mage fails to launch, check that the archive is fully extracted, the build ma
 
 ## Status
 
-Early development release. Next up: a renderer submission API and uniform buffers. Passing automated builds do not guarantee it will run on every GPU, driver or OS.
+Renderer v0 is an experimental architectural milestone.
+The renderer currently supports opaque forward rendering with a maximum of eight submitted lights per frame. Render queues, state caching, frustum culling, advanced colour management, shadows and PBR are planned for later milestones.
+Passing automated builds do not guarantee runtime compatibility with every GPU, driver or operating system.
+Next up: render queues, state caching and frustum culling.
 
-Developed by [m3thm](https://github.com/m3thm). See `LICENSE.md` and `THIRD_PARTY_NOTICES.md` for licensing. Report bugs on [GitHub Issues](https://github.com/m3thm/mage/issues).
+## License
+
+Mage's original contributions are licensed under the MIT License.
+
+See LICENSE.md and THIRD_PARTY_NOTICES.md included with
+this release for applicable license terms and notices.
