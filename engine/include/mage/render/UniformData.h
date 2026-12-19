@@ -37,6 +37,8 @@ namespace mage {
         Float4 rayDirection;
         Float4 radiance;
         Int4 typeAndReserved;
+
+        Float4 falloff;
     };
 
     struct alignas(16) LightData {
@@ -69,19 +71,20 @@ namespace mage {
     static_assert(std::is_trivially_copyable_v<FrameData>);
     static_assert(std::is_trivially_copyable_v<MaterialData>);
 
-    static_assert(sizeof(LightRecord) == 64);
+    static_assert(sizeof(LightRecord) == 80);
     static_assert(alignof(LightRecord) == 16);
 
     static_assert(offsetof(LightRecord, rayDirection) == 16);
     static_assert(offsetof(LightRecord, radiance) == 32);
     static_assert(offsetof(LightRecord, typeAndReserved) == 48);
+    static_assert(offsetof(LightRecord, falloff) == 64);
 
-    static_assert(sizeof(LightData) == 608);
+    static_assert(sizeof(LightData) == 736);
     static_assert(alignof(LightData) == 16);
 
     static_assert(offsetof(LightData, ambient) == 16);
     static_assert(offsetof(LightData, lights) == 32);
-    static_assert(offsetof(LightData, shadowViewProjection) == 544);
+    static_assert(offsetof(LightData, shadowViewProjection) == 672);
 
     static_assert(std::is_standard_layout_v<LightRecord>);
     static_assert(std::is_trivially_copyable_v<LightRecord>);

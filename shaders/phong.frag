@@ -2,12 +2,15 @@
 
 const int MaxLights = 8;
 const int DirectionalKind = 0;
+const int PointKind = 1;
 
 struct LightRecord {
     vec4 position;
     vec4 rayDirection;
     vec4 radiance;
     ivec4 typeAndReserved;
+
+    vec4 falloff;
 };
 
 layout(std140) uniform FrameData {
@@ -42,32 +45,70 @@ out vec4 fragmentColor;
 vec3 unitVector(vec3 value) {
     float squaredMagnitude = dot(value, value);
 
-    if (squaredMagnitude <= 0.0) {
+    if (!(squaredMagnitude > 0.0) || isinf(squaredMagnitude)) {
         return vec3(0.0);
     }
 
     return value * inversesqrt(squaredMagnitude);
 }
 
-vec3 evaluateDirectional(LightRecord source, vec3 normal, vec3 observer, vec3 baseColor) {
-    vec3 towardSource = -source.rayDirection.xyz;
+vec3 surfaceResponse(vec3 towardSource, vec3 normal, vec3 observer, vec3 baseColor) {
+    float facing = clamp(dot(normal, towardSource), 0.0, 1.0);
 
-    float facing = dot(normal, towardSource);
-
-    if (facing <= 0.0) {
-        return vec3(0.0);
+    if (facing <= 0.0) { 
+        return vec3(0.0); 
     }
 
     vec3 reflected = 2.0 * facing * normal - towardSource;
 
-    float alignment = max(dot(reflected, observer), 0.0);
+    float alignment = clamp(dot(reflected, observer), 0.0, 1.0);
 
     float highlight = material.surface.x * pow(alignment, material.surface.y);
 
-    vec3 diffuseResponse = baseColor * facing;
-    vec3 specularResponse = vec3(highlight);
+    return baseColor * facing + vec3(highlight);
+}
 
-    return source.radiance.rgb * (diffuseResponse + specularResponse);
+vec3 evaluateLight(LightRecord source, vec3 point, vec3 normal, vec3 observer, vec3 baseColor) {
+    int kind = source.typeAndReserved.x;
+
+    vec3 towardSource;
+    float weight = 1.0;
+
+    if (kind == DirectionalKind) {
+        towardSource = -source.rayDirection.xyz;
+    }
+    else if (kind == PointKind || kind == SpotKind) {
+        vec3 displacement = source.position.xyz - point;
+
+        float distanceSquared = dot(displacement, displacement);
+
+        if (!(distanceSquared > 0.0) || isinf(distanceSquared)) {
+            return vec3(0.0);
+        }
+
+        float distanceToSource = sqrt(distanceSquared);
+
+        towardSource = displacement / distanceToSource;
+
+        float relativeDistance = distanceToSource / source.falloff.x;
+
+        weight = 1.0 / (1.0 + relativeDistance * relativeDistance);
+
+        if (kind == SpotKind) {
+            float coneAlignment = dot(source.rayDirection.xyz, -towardSource);
+            float coneWeight = smoothstep(source.falloff.z, source.falloff.y, coneAlignment);
+            weight *= coneWeight;
+        }
+    }
+    else {
+        return vec3(0.0);
+    }
+
+    if (weight <= 0.0) {
+        return vec3(0.0);
+    }
+
+    return source.radiance.rgb * weight * surfaceResponse(towardSource, normal, observer, baseColor);
 }
 
 void main() {
@@ -83,10 +124,7 @@ void main() {
 
     for (int i = 0; i < count; ++i) {
         LightRecord source = lighting.lights[i];
-
-        if (source.typeAndReserved.x == DirectionalKind) {
-            appearance += evaluateDirectional(source, normal, observer, baseColor);
-        }
+        appearance += evaluateLight(source, surfacePosition, normal, observer, baseColor);
     }
 
     fragmentColor = vec4(appearance, 1.0);

@@ -81,6 +81,15 @@ namespace mage {
                 record.rayDirection = packVector(glm::vec4(light.rayDirection, 0.0f));
                 record.radiance = packVector(glm::vec4(light.tint * light.strength, 0.0f));
                 record.typeAndReserved[0] = static_cast<std::int32_t>(light.type);
+                
+                if (light.type != mage::LightType::Directional) {
+                    record.falloff[0] = light.falloffDistance;
+                }
+
+                if (light.type == mage::LightType::Spot) {
+                    record.falloff[1] = std::cos(glm::radians(light.innerHalfAngleDegrees));
+                    record.falloff[2] = std::cos(glm::radians(light.outerHalfAngleDegrees));
+                }
             }
 
             result.shadowViewProjection = packMatrix(glm::mat4(1.0f));
@@ -420,23 +429,21 @@ namespace mage {
             return false;
         }
 
-        // Point and spot lights arrive in Lesson 4.5.
-        if (light.type != LightType::Directional) {
+        switch (light.type) {
+        case LightType::Directional:
+        case LightType::Point:
+        case LightType::Spot:
+            break;
+        default:
             return false;
         }
 
+        // Validate shared properties.
         if (!isFiniteVector(glm::vec4(light.position, 1.0f)) ||
             !isFiniteVector(glm::vec4(light.rayDirection, 0.0f)) ||
             !isFiniteVector(glm::vec4(light.tint, 0.0f)) ||
             !std::isfinite(light.strength) ||
-            light.strength < 0.0f ||
-            glm::any(glm::lessThan(light.tint, glm::vec3(0.0f)))) {
-            return false;
-        }
-
-        const float lengthSquared = glm::dot(light.rayDirection, light.rayDirection);
-
-        if (!std::isfinite(lengthSquared) || lengthSquared <= 0.0f) {
+            light.strength < 0.0f || glm::any(glm::lessThan(light.tint, glm::vec3(0.0f)))) {
             return false;
         }
 
@@ -446,9 +453,45 @@ namespace mage {
             return false;
         }
 
+        // Point and spot lights require distance attenuation.
+        if (light.type != LightType::Directional) {
+            if (!std::isfinite(light.falloffDistance) || light.falloffDistance <= 0.0f) {
+                return false;
+            }
+        }
+
+        // Spotlights require two ordered cone angles.
+        if (light.type == LightType::Spot) {
+            const float inner = light.innerHalfAngleDegrees;
+            const float outer = light.outerHalfAngleDegrees;
+
+            if (!std::isfinite(inner) || !std::isfinite(outer) || inner < 0.0f || outer <= inner || outer >= 90.0f) {
+                return false;
+            }
+
+            const float innerCos = std::cos(glm::radians(inner));
+            const float outerCos = std::cos(glm::radians(outer));
+
+            if (!(innerCos > outerCos)) {
+                return false;
+            }
+        }
+
         Light normalized = light;
 
-        normalized.rayDirection = light.rayDirection / std::sqrt(lengthSquared);
+        // Only directional and spot lights require a direction.
+        if (light.type != LightType::Point) {
+            const float lengthSquared = glm::dot(light.rayDirection, light.rayDirection);
+
+            if (!std::isfinite(lengthSquared) || lengthSquared <= 0.0f) {
+                return false;
+            }
+
+            normalized.rayDirection = light.rayDirection / std::sqrt(lengthSquared);
+        }
+        else {
+            normalized.rayDirection = glm::vec3(0.0f);
+        }
 
         m_Lights.push_back(normalized);
 

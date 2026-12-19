@@ -423,16 +423,34 @@ int runRendererPreview(mage::Application& app, bool debugOutputEnabled) {
 	mage::Light keyLight;
 
 	keyLight.type = mage::LightType::Directional;
+	keyLight.rayDirection =	glm::vec3(-0.55f, -0.8f, -0.7f);
+	keyLight.tint = glm::vec3(1.0f, 0.94f, 0.82f);
+	keyLight.strength = 0.32f;
 
-	keyLight.rayDirection =
-		glm::vec3(-0.55f, -0.8f, -0.7f);
+	mage::Light accentLight;
 
-	keyLight.tint =
-		glm::vec3(1.0f, 0.94f, 0.82f);
+	accentLight.type = mage::LightType::Point;
+	accentLight.position = glm::vec3(1.6f, 1.85f, 0.6f);
+	accentLight.tint = glm::vec3(0.28f, 0.72f, 1.0f);
+	accentLight.strength = 1.15f;
+	accentLight.falloffDistance = 3.2f;
 
-	keyLight.strength = 0.85f;
+	constexpr bool directionalEnabled = true;
+	constexpr bool pointEnabled = true;
 
-	bool directionalEnabled = true;
+	mage::Light flashlight;
+
+	flashlight.type = mage::LightType::Spot;
+
+	flashlight.tint = glm::vec3(0.93f, 0.97f, 1.0f);
+
+	flashlight.strength = 1.2f;
+	flashlight.falloffDistance = 4.5f;
+
+	flashlight.innerHalfAngleDegrees = 8.0f;
+	flashlight.outerHalfAngleDegrees = 19.0f;
+
+	bool flashlightEnabled = false;
 
 	Camera camera(glm::vec3(0.0f, 0.8f, 5.5f));
 
@@ -460,7 +478,7 @@ int runRendererPreview(mage::Application& app, bool debugOutputEnabled) {
 				}
 
 				if (input.pressed(Key::L)) {
-					directionalEnabled = !directionalEnabled;
+					flashlightEnabled = !flashlightEnabled;
 				}
 
 				controller.update(camera, input, deltaTime);
@@ -489,6 +507,21 @@ int runRendererPreview(mage::Application& app, bool debugOutputEnabled) {
 			if (directionalEnabled) {
 				if (!renderer.submitLight(keyLight)) {
 					Log::error("Directional light submission failed");
+				}
+			}
+
+			if (pointEnabled) {
+				if (!renderer.submitLight(accentLight)) {
+					Log::error("Point light submission failed");
+				}
+			}
+
+			if (flashlightEnabled) {
+				flashlight.position = camera.getPosition();
+				flashlight.rayDirection = camera.getFront();
+
+				if (!renderer.submitLight(flashlight)) {
+					Log::error("Flashlight submission failed");
 				}
 			}
 

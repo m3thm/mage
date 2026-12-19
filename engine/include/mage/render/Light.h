@@ -21,6 +21,13 @@ namespace mage {
 
         glm::vec3 tint{ 1.0f };
         float strength = 1.0f;
+
+        // Point and spot lights reach half strength at this distance.
+        float falloffDistance = 2.0f;
+
+        // Spotlight cone half-angles, measured from rayDirection.
+        float innerHalfAngleDegrees = 18.0f;
+        float outerHalfAngleDegrees = 30.0f;
     };
 
 }
