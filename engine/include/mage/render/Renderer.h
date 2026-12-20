@@ -13,10 +13,17 @@
 #include <mage/gfx/UniformBuffer.h>
 
 #include <vector>
-
+#include <cstddef>
 #include <filesystem>
 
 namespace mage {
+
+    struct RendererStats {
+        std::size_t drawCalls = 0;
+        std::size_t shaderBinds = 0;
+        std::size_t materialBinds = 0;
+        std::size_t meshBinds = 0;
+    };
 
     class Renderer {
     public:
@@ -59,6 +66,10 @@ namespace mage {
         bool submit(const RenderItem& item);
         bool endFrame();
 
+        RendererStats getStats() const noexcept {
+            return m_Stats;
+        }
+
     private:
         ResourcePool<GpuMesh, MeshTag> m_Meshes;
         ResourcePool<GpuTexture, TextureTag> m_Textures;
@@ -81,12 +92,15 @@ namespace mage {
         std::vector<Light> m_Lights;
 
         bool buildOpaqueQueue();
+        void executeQueue(const std::vector<DrawCommand>& queue);
 
         int m_Width = 0;
         int m_Height = 0;
 
         bool m_FrameActive = false;
         bool m_Wireframe = false;
+
+        RendererStats m_Stats{};
     };
 
 }

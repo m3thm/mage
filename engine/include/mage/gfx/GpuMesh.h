@@ -25,6 +25,11 @@ namespace mage {
         const AABB& getBounds() const;
         const std::vector<Submesh>& getSubmeshes() const;
 
+        void bind() const;
+
+        // Requires this mesh's VAO to be currently bound.
+        void drawBoundSubmesh(std::size_t submeshIndex) const;
+
         void drawSubmesh(std::size_t submeshIndex) const;
 
     private:

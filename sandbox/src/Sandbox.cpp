@@ -267,6 +267,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	FlyCameraController controller;
 
 	float elapsedTime = 0.0f;
+	bool loggedStats = false;
 
 	return app.run(
 		[&](Window& window,
@@ -318,6 +319,15 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 			if (!submitScene(scene, view, renderer)) {
 				Log::error("Scene submission or rendering failed");
+			}
+			else if (!loggedStats) {
+				const RendererStats stats = renderer.getStats();
+
+				Log::info(
+					"Draw calls: ", stats.drawCalls, " | Shader binds: ", stats.shaderBinds,
+					" | Material binds: ", stats.materialBinds, " | Mesh binds: ", stats.meshBinds);
+
+				loggedStats = true;
 			}
 
 			if (!debugOutputEnabled) {

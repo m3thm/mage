@@ -453,6 +453,108 @@ namespace mage {
         return true;
     }
 
+    void Renderer::executeQueue(const std::vector<DrawCommand>& queue) {
+        ShaderHandle currentShader{};
+        MaterialHandle currentMaterial{};
+        MeshHandle currentMesh{};
+
+        for (const DrawCommand& command : queue) {
+            const RenderItem& item = m_Items[command.itemIndex];
+
+            const auto* mesh = m_Meshes.get(item.mesh);
+            const auto* material = m_Materials.get(item.material);
+
+            if (!mesh || !material || !materialResourcesAlive(material->desc)) {
+                continue;
+            }
+
+            const auto* shader = m_Shaders.get(material->desc.shader);
+
+            // Validate per-object transformation data
+            // before making resource binding changes.
+            glm::mat3 normalMatrix(1.0f);
+
+            if (shader->hasNormalMatrix()) {
+                const glm::mat3 linearTransform(item.world);
+
+                const float determinant = glm::determinant(linearTransform);
+
+                if (!std::isfinite(determinant) || determinant == 0.0f) {
+                    continue;
+                }
+
+                normalMatrix = glm::transpose(glm::inverse(linearTransform));
+
+                if (!isFiniteVector(glm::vec4(normalMatrix[0], 0.0f)) || 
+                    !isFiniteVector(glm::vec4(normalMatrix[1], 0.0f)) || 
+                    !isFiniteVector(glm::vec4(normalMatrix[2], 0.0f))) {
+                    continue;
+                }
+            }
+
+            // Activate a program only when it changes.
+            if (material->desc.shader != currentShader) {
+                shader->activate();
+
+                currentShader = material->desc.shader;
+
+                ++m_Stats.shaderBinds;
+            }
+
+            // Apply the material only when it changes.
+            if (item.material != currentMaterial) {
+                gfx::applyRenderState(material->desc.state);
+
+                material->parameters.bindBase(
+                    MaterialBinding
+                );
+
+                for (std::size_t slot = 0;
+                    slot < material->desc.textures.size();
+                    ++slot) {
+
+                    const auto* texture = m_Textures.get(
+                        material->desc.textures[slot]
+                    );
+
+                    texture->bindToUnit(
+                        static_cast<unsigned int>(slot)
+                    );
+                }
+
+                currentMaterial = item.material;
+
+                ++m_Stats.materialBinds;
+            }
+
+            // Bind geometry only when the mesh changes.
+            if (item.mesh != currentMesh) {
+                mesh->bind();
+
+                currentMesh = item.mesh;
+
+                ++m_Stats.meshBinds;
+            }
+
+            // Transformation data belongs to this item,
+            // even when every resource remains unchanged.
+            shader->writeModel(item.world);
+
+            if (shader->hasNormalMatrix()) {
+                shader->writeNormalMatrix(normalMatrix);
+            }
+
+            for (std::size_t s = 0;
+                s < mesh->getSubmeshes().size();
+                ++s) {
+
+                mesh->drawBoundSubmesh(s);
+
+                ++m_Stats.drawCalls;
+            }
+        }
+    }
+
     bool Renderer::isAlive(MaterialHandle handle) const noexcept {
         return m_Materials.contains(handle);
     }
@@ -482,6 +584,7 @@ namespace mage {
         }
 
         m_View = view;
+        m_Stats = {};
         m_Items.clear();
         m_Lights.clear();
         m_OpaqueQueue.clear();
@@ -596,7 +699,6 @@ namespace mage {
         const LightData lighting = packLights(m_Lights);
 
         if (!m_FrameUniforms.upload(&frame, sizeof(frame)) || !m_LightUniforms.upload(&lighting, sizeof(lighting))) {
-
             Log::error("Failed to upload frame uniform data");
 
             m_Items.clear();
@@ -614,66 +716,7 @@ namespace mage {
 
         gfx::setWireframe(m_Wireframe);
 
-        for (const DrawCommand& command : m_OpaqueQueue) {
-            const RenderItem& item = m_Items[command.itemIndex];
-
-            const auto* mesh = m_Meshes.get(item.mesh);
-            const auto* material = m_Materials.get(item.material);
-
-            if (!mesh || !material || !materialResourcesAlive(material->desc)) {
-                continue;
-            }
-
-            const auto* shader = m_Shaders.get(material->desc.shader);
-
-            glm::mat3 normalMatrix(1.0f);
-
-            if (shader->hasNormalMatrix()) {
-                const glm::mat3 linearTransform(item.world);
-
-                const float determinant = glm::determinant(linearTransform);
-
-                if (!std::isfinite(determinant) ||
-                    determinant == 0.0f) {
-
-                    continue;
-                }
-
-                normalMatrix = glm::transpose(glm::inverse(linearTransform));
-
-                if (!isFiniteVector(glm::vec4(normalMatrix[0], 0.0f)) ||
-                    !isFiniteVector(glm::vec4(normalMatrix[1], 0.0f)) ||
-                    !isFiniteVector(glm::vec4(normalMatrix[2], 0.0f))) {
-
-                    continue;
-                }
-            }
-
-            gfx::applyRenderState(material->desc.state);
-
-            shader->activate();
-            material->parameters.bindBase(MaterialBinding);
-
-            for (std::size_t slot = 0; slot < material->desc.textures.size(); ++slot) {
-
-                const auto* texture = m_Textures.get(material->desc.textures[slot]);
-
-                texture->bindToUnit(static_cast<unsigned int>(slot));
-            }
-
-            shader->writeModel(item.world);
-
-            if (shader->hasNormalMatrix()) {
-                shader->writeNormalMatrix(normalMatrix);
-            }
-
-            for (std::size_t s = 0;
-                s < mesh->getSubmeshes().size();
-                ++s) {
-
-                mesh->drawSubmesh(s);
-            }
-        }
+        executeQueue(m_OpaqueQueue);
 
         ShaderProgram::deactivate();
 

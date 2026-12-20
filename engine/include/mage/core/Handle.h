@@ -13,6 +13,14 @@ namespace mage {
         constexpr bool valid() const noexcept {
             return generation != 0;
         }
+
+        constexpr bool operator==(const Handle& other) const noexcept {
+            return index == other.index && generation == other.generation;
+        }
+
+        constexpr bool operator!=(const Handle& other) const noexcept {
+            return !(*this == other);
+        }
     };
 
     struct MeshTag;
@@ -29,4 +37,8 @@ namespace mage {
     static_assert(std::is_trivially_copyable_v<MeshHandle>);
     static_assert(!std::is_same_v<MeshHandle, TextureHandle>);
 
+    static_assert(MeshHandle{ 3, 1 } == MeshHandle{ 3, 1 });
+    static_assert(MeshHandle{ 3, 1 } != MeshHandle{ 4, 1 });
+    static_assert(MeshHandle{ 3, 1 } != MeshHandle{ 3, 2 });
+    static_assert(!MeshHandle{}.valid());
 }
