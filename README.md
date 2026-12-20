@@ -14,6 +14,10 @@ A lightweight, cross-platform OpenGL renderer written in C++17. Mage is a person
 - **Uniform buffers:** separate frame, lighting and material data, with per-draw model and normal matrices.
 - **Geometry:** indexed procedural meshes, submesh ranges and local bounding boxes.
 - **Architecture:** static engine library (`mage_engine`) with a separate sandbox, input, timing, fly camera and OpenGL diagnostics.
+- **Render queues:** 64-bit opaque sort keys and resource-aware queue execution.
+- **State management:** cached OpenGL render state, back-face culling and mirrored-transform handling.
+- **Visibility:** world-space bounding boxes and conservative camera frustum culling.
+- **Diagnostics:** per-frame submission, draw, resource-binding and state-change statistics.
 
 Built with OpenGL 3.3 Core, C++17, GLFW, GLAD, GLM, stb_image and CMake. Dependencies are included in `external/`.
 
@@ -83,7 +87,7 @@ cmake --build build --parallel
 - [x] Cross-platform application foundation
 - [x] GPU resource ownership and generational handles
 - [x] Renderer submission API, materials and uniform buffers
-- [ ] Render queues, state caching and frustum culling (next)
+- [x] Render queues, state caching and frustum culling
 - [ ] Dear ImGui and diagnostics
 - [ ] Framebuffers, HDR, colour management, tone mapping and MSAA
 - [ ] Skyboxes, transparency and shadow mapping
@@ -96,7 +100,3 @@ Mage's original contributions are licensed under the MIT License.
 
 Third-party libraries and demonstration assets retain their respective licenses. See [LICENSE.md](LICENSE.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 Earlier tagged releases retain the license and notices that accompanied those releases.
-
-## Acknowledgements
-
-Mage began as an educational graphics programming project inspired by [LearnOpenGL](https://learnopengl.com/) by Joey de Vries, which remains a valuable educational reference.

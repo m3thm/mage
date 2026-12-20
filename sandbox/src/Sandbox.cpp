@@ -21,6 +21,7 @@
 #include <glm/gtc/quaternion.hpp>
 #include <vector>
 #include <cstdint>
+#include <cstddef>
 
 namespace {
 
@@ -267,6 +268,8 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	FlyCameraController controller;
 
 	float elapsedTime = 0.0f;
+	std::size_t frameNumber = 0;
+	RendererStats previousStats{};
 
 	return app.run(
 		[&](Window& window,
@@ -318,6 +321,41 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 			if (!submitScene(scene, view, renderer)) {
 				Log::error("Scene submission or rendering failed");
+			}
+			else {
+				++frameNumber;
+
+				const RendererStats stats = renderer.getStats();
+
+				const bool changed =
+					stats.submittedItems != previousStats.submittedItems ||
+					stats.queuedItems != previousStats.queuedItems ||
+					stats.renderedItems != previousStats.renderedItems ||
+					stats.skippedItems != previousStats.skippedItems ||
+					stats.frustumCulled != previousStats.frustumCulled ||
+					stats.drawCalls != previousStats.drawCalls ||
+					stats.shaderBinds != previousStats.shaderBinds ||
+					stats.materialBinds != previousStats.materialBinds ||
+					stats.meshBinds != previousStats.meshBinds ||
+					stats.stateChanges != previousStats.stateChanges;
+
+				if (frameNumber <= 2 || changed) {
+					Log::info(
+						"Frame: ", frameNumber,
+						" | Submitted: ", stats.submittedItems,
+						" | Queued: ", stats.queuedItems,
+						" | Rendered: ", stats.renderedItems,
+						" | Culled: ", stats.frustumCulled,
+						" | Skipped: ", stats.skippedItems,
+						" | Draw calls: ", stats.drawCalls,
+						" | Shader binds: ", stats.shaderBinds,
+						" | Material binds: ", stats.materialBinds,
+						" | Mesh binds: ", stats.meshBinds,
+						" | State changes: ", stats.stateChanges
+					);
+				}
+
+				previousStats = stats;
 			}
 
 			if (!debugOutputEnabled) {

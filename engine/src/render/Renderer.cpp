@@ -2,7 +2,9 @@
 #include <mage/core/Log.h>
 #include <mage/render/UniformData.h>
 #include <mage/gfx/FrameCommands.h>
-
+#include <mage/core/Frustum.h>
+#include <algorithm>
+#include <limits>
 #include <utility>
 #include <cmath>
 #include <cassert>
@@ -10,6 +12,7 @@
 namespace mage {
 
     namespace {
+
         mage::Matrix4Data packMatrix(const glm::mat4& matrix) {
             mage::Matrix4Data packed{};
 
@@ -115,6 +118,8 @@ namespace mage {
             return false;
         }
 
+        m_GlState.invalidate();
+        m_GlState.resetFrameStats();
         m_Initialized = true;
 
         try {
@@ -173,6 +178,13 @@ namespace mage {
         m_Meshes.clear();
 
         m_Initialized = false;
+        
+        m_OpaqueQueue.clear();
+
+        m_GlState.invalidate();
+        m_GlState.resetFrameStats();
+
+        m_Stats = {};
     }
     
     MeshHandle Renderer::createMesh(const MeshData& data) {
@@ -388,6 +400,184 @@ namespace mage {
         return true;
     }
 
+    bool Renderer::buildOpaqueQueue() {
+        m_OpaqueQueue.clear();
+
+        if (m_Items.size() > std::numeric_limits<std::uint32_t>::max()) {
+            Log::error("Too many submitted render items");
+            return false;
+        }
+
+        const auto frustum = Frustum::fromViewProjection(m_View.projection * m_View.view);
+
+        if (!frustum) {
+            Log::error("Failed to extract camera frustum");
+            return false;
+        }
+
+        m_OpaqueQueue.reserve(m_Items.size());
+
+        bool canSort = true;
+
+        for (std::size_t i = 0; i < m_Items.size(); ++i) {
+            const RenderItem& item = m_Items[i];
+            const auto* mesh = m_Meshes.get(item.mesh);
+            const auto* material = m_Materials.get(item.material);
+
+            if (!mesh || !material || !materialResourcesAlive(material->desc)) {
+                continue;
+            }
+
+            const AABB worldBounds = mesh->getBounds().transformed(item.world);
+
+            if (!worldBounds.isValid()) {
+                Log::error("Failed to calculate world-space bounds");
+                return false;
+            }
+
+            // Preserve submission-order requirements.
+            if (!material->desc.state.depthTest || !material->desc.state.depthWrite) {
+                canSort = false;
+            }
+
+            // Only items potentially visible to this camera enter its opaque queue.
+            if (!frustum->mayIntersect(worldBounds)) {
+                ++m_Stats.frustumCulled;
+                continue;
+            }
+
+            const glm::vec4 worldCenter(worldBounds.center(), 1.0f);
+            const glm::vec4 viewCenter = m_View.view * worldCenter;
+            const auto key = makeOpaqueSortKey(material->desc.shader, item.material, item.mesh, -viewCenter.z);
+
+            if (!key.has_value()) {
+                Log::error("Failed to construct opaque sort key");
+                return false;
+            }
+
+            m_OpaqueQueue.push_back({ *key, static_cast<std::uint32_t>(i) });
+        }
+
+        if (canSort) {
+            std::sort(m_OpaqueQueue.begin(), m_OpaqueQueue.end(), [](const DrawCommand& a, const DrawCommand& b) {
+                if (a.sortKey != b.sortKey) {
+                    return a.sortKey < b.sortKey;
+                }
+
+                return a.itemIndex < b.itemIndex;
+                });
+        }
+
+        m_Stats.queuedItems = m_OpaqueQueue.size();
+
+        return true;
+    }
+
+    void Renderer::executeQueue(const std::vector<DrawCommand>& queue) {
+        ShaderHandle currentShader{};
+        MaterialHandle currentMaterial{};
+        MeshHandle currentMesh{};
+
+        for (const DrawCommand& command : queue) {
+            const RenderItem& item = m_Items[command.itemIndex];
+
+            const auto* mesh = m_Meshes.get(item.mesh);
+            const auto* material = m_Materials.get(item.material);
+
+            if (!mesh || !material || !materialResourcesAlive(material->desc)) {
+                continue;
+            }
+
+            const auto* shader = m_Shaders.get(material->desc.shader);
+
+            // Validate per-object transformation data
+            // before making resource binding changes.
+            const glm::mat3 linearTransform(item.world);
+
+            const float determinant = glm::determinant(linearTransform);
+            const bool mirrored = std::isfinite(determinant) && determinant < 0.0f;
+            glm::mat3 normalMatrix(1.0f);
+
+            if (shader->hasNormalMatrix()) {
+                if (!std::isfinite(determinant) || determinant == 0.0f) {
+                    continue;
+                }
+
+                normalMatrix = glm::transpose(glm::inverse(linearTransform));
+
+                if (!isFiniteVector(glm::vec4(normalMatrix[0], 0.0f)) || 
+                    !isFiniteVector(glm::vec4(normalMatrix[1], 0.0f)) || 
+                    !isFiniteVector(glm::vec4(normalMatrix[2], 0.0f))) {
+                    continue;
+                }
+            }
+
+            // Activate a program only when it changes.
+            if (material->desc.shader != currentShader) {
+                shader->activate();
+
+                currentShader = material->desc.shader;
+
+                ++m_Stats.shaderBinds;
+            }
+
+            // Apply the material only when it changes.
+            if (item.material != currentMaterial) {
+                m_GlState.apply(material->desc.state);
+
+                material->parameters.bindBase(
+                    MaterialBinding
+                );
+
+                for (std::size_t slot = 0;
+                    slot < material->desc.textures.size();
+                    ++slot) {
+
+                    const auto* texture = m_Textures.get(
+                        material->desc.textures[slot]
+                    );
+
+                    texture->bindToUnit(
+                        static_cast<unsigned int>(slot)
+                    );
+                }
+
+                currentMaterial = item.material;
+
+                ++m_Stats.materialBinds;
+            }
+
+            // Bind geometry only when the mesh changes.
+            if (item.mesh != currentMesh) {
+                mesh->bind();
+
+                currentMesh = item.mesh;
+
+                ++m_Stats.meshBinds;
+            }
+
+            m_GlState.setFrontFaceClockwise(mirrored);
+            // Transformation data belongs to this item,
+            // even when every resource remains unchanged.
+            shader->writeModel(item.world);
+
+            if (shader->hasNormalMatrix()) {
+                shader->writeNormalMatrix(normalMatrix);
+            }
+
+            for (std::size_t s = 0;
+                s < mesh->getSubmeshes().size();
+                ++s) {
+
+                mesh->drawBoundSubmesh(s);
+
+                ++m_Stats.drawCalls;
+            }
+
+            ++m_Stats.renderedItems;
+        }
+    }
+
     bool Renderer::isAlive(MaterialHandle handle) const noexcept {
         return m_Materials.contains(handle);
     }
@@ -417,8 +607,11 @@ namespace mage {
         }
 
         m_View = view;
+        m_Stats = {};
+        m_GlState.resetFrameStats();
         m_Items.clear();
         m_Lights.clear();
+        m_OpaqueQueue.clear();
         m_FrameActive = true;
 
         return true;
@@ -509,11 +702,22 @@ namespace mage {
 
         m_Items.push_back(item);
 
+        ++m_Stats.submittedItems;
+
         return true;
     }
 
     bool Renderer::endFrame() {
         if (!m_FrameActive) {
+            return false;
+        }
+
+        if (!buildOpaqueQueue()) {
+            m_OpaqueQueue.clear();
+            m_Items.clear();
+            m_Lights.clear();
+            m_FrameActive = false;
+
             return false;
         }
 
@@ -525,6 +729,7 @@ namespace mage {
 
             m_Items.clear();
             m_Lights.clear();
+            m_OpaqueQueue.clear();
             m_FrameActive = false;
 
             return false;
@@ -533,67 +738,22 @@ namespace mage {
         m_FrameUniforms.bindBase(FrameBinding);
         m_LightUniforms.bindBase(LightBinding);
 
-        gfx::clearFrame(m_Width, m_Height, 0.055f, 0.075f, 0.095f, 1.0f);
+        gfx::clearFrame(m_GlState, m_Width, m_Height, 0.055f, 0.075f, 0.095f, 1.0f);
 
-        gfx::setWireframe(m_Wireframe);
+        m_GlState.setWireframe(m_Wireframe);
 
-        for (const RenderItem& item : m_Items) {
-            const auto* mesh = m_Meshes.get(item.mesh);
-            const auto* material = m_Materials.get(item.material);
+        executeQueue(m_OpaqueQueue);
 
-            if (!mesh || !material || !materialResourcesAlive(material->desc)) {
-                continue;
-            }
+        m_Stats.skippedItems = m_Stats.submittedItems - m_Stats.frustumCulled - m_Stats.renderedItems;
 
-            const auto* shader = m_Shaders.get(material->desc.shader);
-
-            glm::mat3 normalMatrix(1.0f);
-
-            if (shader->hasNormalMatrix()) {
-                const glm::mat3 linearTransform(item.world);
-
-                const float determinant = glm::determinant(linearTransform);
-
-                if (!std::isfinite(determinant) || determinant == 0.0f) {
-                    continue;
-                }
-
-                normalMatrix = glm::transpose(glm::inverse(linearTransform));
-
-                if (!isFiniteVector(glm::vec4(normalMatrix[0], 0.0f)) ||
-                    !isFiniteVector(glm::vec4(normalMatrix[1], 0.0f)) ||
-                    !isFiniteVector(glm::vec4(normalMatrix[2], 0.0f))) {
-                    continue;
-                }
-            }
-
-            gfx::applyRenderState(material->desc.state);
-
-            shader->activate();
-
-            material->parameters.bindBase(MaterialBinding);
-
-            for (std::size_t slot = 0; slot < material->desc.textures.size(); ++slot) {
-                const auto* texture = m_Textures.get(material->desc.textures[slot]);
-
-                texture->bindToUnit(static_cast<unsigned int>(slot));
-            }
-
-            shader->writeModel(item.world);
-
-            if (shader->hasNormalMatrix()) {
-                shader->writeNormalMatrix(normalMatrix);
-            }
-
-            for (std::size_t s = 0; s < mesh->getSubmeshes().size(); ++s) {
-                mesh->drawSubmesh(s);
-            }
-        }
+        m_Stats.stateChanges = m_GlState.getChangeCount();
 
         ShaderProgram::deactivate();
 
         m_Items.clear();
         m_Lights.clear();
+        m_OpaqueQueue.clear();
+
         m_FrameActive = false;
 
         return true;

@@ -1,4 +1,4 @@
-# MAGE v0.4.0 — Renderer v0
+# MAGE v0.5.0 — Queues and Culling
 
 A lightweight, experimental OpenGL renderer written in modern C++. [Repository](https://github.com/m3thm/mage)
 
@@ -36,14 +36,11 @@ If Mage fails to launch, check that the archive is fully extracted, the build ma
 
 ## Status
 
-Renderer v0 is an experimental architectural milestone.
-The renderer currently supports opaque forward rendering with a maximum of eight submitted lights per frame. Render queues, state caching, frustum culling, advanced colour management, shadows and PBR are planned for later milestones.
-Passing automated builds do not guarantee runtime compatibility with every GPU, driver or operating system.
-Next up: render queues, state caching and frustum culling.
+Mage currently supports sorted opaque forward rendering, resource-binding reuse, cached OpenGL state and camera frustum culling using world-space bounding boxes.
+The renderer supports a maximum of eight submitted lights per frame.
+Passing automated builds and CPU regression tests does not guarantee runtime compatibility with every GPU, driver or operating system.
 
 ## License
 
 Mage's original contributions are licensed under the MIT License.
-
-See LICENSE.md and THIRD_PARTY_NOTICES.md included with
-this release for applicable license terms and notices.
+See LICENSE.md and THIRD_PARTY_NOTICES.md included with this release for applicable license terms and notices.

@@ -2,7 +2,6 @@
 
 #include <mage/core/Handle.h>
 #include <mage/core/ResourcePool.h>
-
 #include <mage/gfx/GpuMesh.h>
 #include <mage/gfx/GpuTexture.h>
 #include <mage/gfx/ShaderProgram.h>
@@ -10,13 +9,30 @@
 #include <mage/render/RenderView.h>
 #include <mage/render/RenderItem.h>
 #include <mage/render/Light.h>
+#include <mage/render/DrawCommand.h>
 #include <mage/gfx/UniformBuffer.h>
+#include <mage/gfx/GlState.h>
 
 #include <vector>
-
+#include <cstddef>
 #include <filesystem>
 
 namespace mage {
+
+    struct RendererStats {
+        std::size_t submittedItems = 0;
+        std::size_t queuedItems = 0;
+        std::size_t renderedItems = 0;
+        std::size_t skippedItems = 0;
+
+        std::size_t frustumCulled = 0;
+
+        std::size_t drawCalls = 0;
+        std::size_t shaderBinds = 0;
+        std::size_t materialBinds = 0;
+        std::size_t meshBinds = 0;
+        std::size_t stateChanges = 0;
+    };
 
     class Renderer {
     public:
@@ -59,6 +75,10 @@ namespace mage {
         bool submit(const RenderItem& item);
         bool endFrame();
 
+        RendererStats getStats() const noexcept {
+            return m_Stats;
+        }
+
     private:
         ResourcePool<GpuMesh, MeshTag> m_Meshes;
         ResourcePool<GpuTexture, TextureTag> m_Textures;
@@ -77,13 +97,20 @@ namespace mage {
 
         RenderView m_View;
         std::vector<RenderItem> m_Items;
+        std::vector<DrawCommand> m_OpaqueQueue;
         std::vector<Light> m_Lights;
+
+        bool buildOpaqueQueue();
+        void executeQueue(const std::vector<DrawCommand>& queue);
 
         int m_Width = 0;
         int m_Height = 0;
 
         bool m_FrameActive = false;
         bool m_Wireframe = false;
+
+        RendererStats m_Stats{};
+        gfx::GlState m_GlState;
     };
 
 }

@@ -61,12 +61,21 @@ jobs:
         run: >
           cmake -S . -B build
           -DCMAKE_BUILD_TYPE=${{ matrix.config }}
+          -DBUILD_TESTING=ON
 
       - name: Build Mage
         run: >
           cmake --build build
           --config ${{ matrix.config }}
           --parallel
+
+      - name: Run regression tests
+        working-directory: build
+        run: >
+          ctest
+          -C ${{ matrix.config }}
+          --output-on-failure
+          --no-tests=error
 
       - name: Verify runtime assets
         shell: bash

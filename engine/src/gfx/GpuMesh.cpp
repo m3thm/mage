@@ -193,23 +193,34 @@ namespace mage {
         return m_Submeshes;
     }
 
-    void GpuMesh::drawSubmesh(std::size_t submeshIndex) const {
+    void GpuMesh::bind() const {
+        if (!isValid()) {
+            Log::error("Cannot bind invalid mesh");
+            return;
+        }
+
+        glBindVertexArray(m_VertexArray);
+    }
+
+    void GpuMesh::drawBoundSubmesh(std::size_t submeshIndex) const {
         if (!isValid() || submeshIndex >= m_Submeshes.size()) {
             Log::error("Invalid submesh draw request");
             return;
         }
 
         const Submesh& section = m_Submeshes[submeshIndex];
-
         const auto byteOffset = static_cast<std::uintptr_t>(section.firstIndex) * sizeof(std::uint32_t);
 
-        glBindVertexArray(m_VertexArray);
+        glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(section.indexCount), GL_UNSIGNED_INT, reinterpret_cast<const void*>(byteOffset));
+    }
 
-        glDrawElements(
-            GL_TRIANGLES,
-            static_cast<GLsizei>(section.indexCount),
-            GL_UNSIGNED_INT,
-            reinterpret_cast<const void*>(byteOffset)
-        );
+    void GpuMesh::drawSubmesh(std::size_t submeshIndex) const {
+        if (!isValid() || submeshIndex >= m_Submeshes.size()) {
+            Log::error("Invalid submesh draw request");
+            return;
+        }
+
+        bind();
+        drawBoundSubmesh(submeshIndex);
     }
 }

@@ -47,3 +47,55 @@ endfunction()
 # Project targets
 add_subdirectory(engine)
 add_subdirectory(sandbox)
+
+include(CTest)
+
+if(BUILD_TESTING)
+    add_executable(mage_bounds_tests
+        tests/AABBTests.cpp
+    )
+
+    target_link_libraries(
+        mage_bounds_tests
+        PRIVATE mage_engine
+    )
+
+    mage_enable_warnings(mage_bounds_tests)
+
+    add_test(
+        NAME mage_bounds_tests
+        COMMAND mage_bounds_tests
+    )
+
+    add_executable(mage_frustum_tests
+        tests/FrustumTests.cpp
+    )
+
+    target_link_libraries(
+        mage_frustum_tests
+        PRIVATE mage_engine
+    )
+
+    mage_enable_warnings(mage_frustum_tests)
+
+    add_test(
+        NAME mage_frustum_tests
+        COMMAND mage_frustum_tests
+    )
+
+    add_executable(mage_sort_key_tests
+        tests/SortKeyTests.cpp
+    )
+
+    target_link_libraries(
+        mage_sort_key_tests
+        PRIVATE mage_engine
+    )
+
+    mage_enable_warnings(mage_sort_key_tests)
+
+    add_test(
+        NAME mage_sort_key_tests
+        COMMAND mage_sort_key_tests
+    )
+endif()
