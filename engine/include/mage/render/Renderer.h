@@ -25,6 +25,7 @@ namespace mage {
         std::size_t materialBinds = 0;
         std::size_t meshBinds = 0;
         std::size_t stateChanges = 0;
+        std::size_t frustumCulled = 0;
     };
 
     class Renderer {

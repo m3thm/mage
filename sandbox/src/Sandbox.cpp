@@ -253,6 +253,41 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 		scene.objects.push_back(markerObject);
 	}
 
+	//
+	SceneObject behindCamera;
+
+	behindCamera.mesh = mesh;
+	behindCamera.material = materialA;
+
+	behindCamera.transform.setPosition(
+		glm::vec3(0.0f, 0.8f, 9.0f)
+	);
+
+	scene.objects.push_back(behindCamera);
+
+	SceneObject outsideSide;
+
+	outsideSide.mesh = mesh;
+	outsideSide.material = materialA;
+
+	outsideSide.transform.setPosition(
+		glm::vec3(100.0f, 0.8f, 0.0f)
+	);
+
+	scene.objects.push_back(outsideSide);
+
+	SceneObject beyondFarPlane;
+
+	beyondFarPlane.mesh = mesh;
+	beyondFarPlane.material = materialA;
+
+	beyondFarPlane.transform.setPosition(
+		glm::vec3(0.0f, 0.8f, -200.0f)
+	);
+
+	scene.objects.push_back(beyondFarPlane);
+	//
+
 	scene.flashlight.type = LightType::Spot;
 
 	scene.flashlight.tint = glm::vec3(0.93f, 0.97f, 1.0f);
@@ -268,7 +303,8 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	FlyCameraController controller;
 
 	float elapsedTime = 0.0f;
-	std::size_t statsFramesLogged = 0;
+	std::size_t frameNumber = 0;
+	std::size_t lastCulled = 0;
 
 	return app.run(
 		[&](Window& window,
@@ -321,19 +357,28 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 			if (!submitScene(scene, view, renderer)) {
 				Log::error("Scene submission or rendering failed");
 			}
-			else if (statsFramesLogged < 2) {
+			if (!submitScene(scene, view, renderer)) {
+				Log::error("Scene submission or rendering failed");
+			}
+			else {
+				++frameNumber;
 				const RendererStats stats = renderer.getStats();
 
-				Log::info(
-					"Frame: ", statsFramesLogged + 1,
-					" | Draw calls: ", stats.drawCalls,
-					" | Shader binds: ", stats.shaderBinds,
-					" | Material binds: ", stats.materialBinds,
-					" | Mesh binds: ", stats.meshBinds,
-					" | State changes: ", stats.stateChanges
-				);
+				if (frameNumber <= 2 || stats.frustumCulled != lastCulled) {
 
-				++statsFramesLogged;
+					Log::info(
+						"Frame: ", frameNumber,
+						" | Objects: ", scene.objects.size(),
+						" | Culled: ", stats.frustumCulled,
+						" | Draw calls: ", stats.drawCalls,
+						" | Shader binds: ", stats.shaderBinds,
+						" | Material binds: ", stats.materialBinds,
+						" | Mesh binds: ", stats.meshBinds,
+						" | State changes: ", stats.stateChanges
+					);
+				}
+
+				lastCulled = stats.frustumCulled;
 			}
 
 			if (!debugOutputEnabled) {

@@ -66,4 +66,20 @@ if(BUILD_TESTING)
         NAME mage_bounds_tests
         COMMAND mage_bounds_tests
     )
+
+    add_executable(mage_frustum_tests
+        tests/FrustumTests.cpp
+    )
+
+    target_link_libraries(
+        mage_frustum_tests
+        PRIVATE mage_engine
+    )
+
+    mage_enable_warnings(mage_frustum_tests)
+
+    add_test(
+        NAME mage_frustum_tests
+        COMMAND mage_frustum_tests
+    )
 endif()

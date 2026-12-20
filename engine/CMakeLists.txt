@@ -83,6 +83,9 @@ add_library(mage_engine STATIC
     
     include/mage/gfx/GlState.h
     src/gfx/GlState.cpp
+    
+    include/mage/core/Frustum.h
+    src/core/Frustum.cpp
 )
 
 target_include_directories(mage_engine PUBLIC

@@ -2,6 +2,7 @@
 #include <mage/core/Log.h>
 #include <mage/render/UniformData.h>
 #include <mage/gfx/FrameCommands.h>
+#include <mage/core/Frustum.h>
 #include <algorithm>
 #include <limits>
 #include <utility>
@@ -401,10 +402,15 @@ namespace mage {
     bool Renderer::buildOpaqueQueue() {
         m_OpaqueQueue.clear();
 
-        if (m_Items.size() >
-            std::numeric_limits<std::uint32_t>::max()) {
-
+        if (m_Items.size() > std::numeric_limits<std::uint32_t>::max()) {
             Log::error("Too many submitted render items");
+            return false;
+        }
+
+        const auto frustum = Frustum::fromViewProjection(m_View.projection * m_View.view);
+
+        if (!frustum) {
+            Log::error("Failed to extract camera frustum");
             return false;
         }
 
@@ -414,7 +420,6 @@ namespace mage {
 
         for (std::size_t i = 0; i < m_Items.size(); ++i) {
             const RenderItem& item = m_Items[i];
-
             const auto* mesh = m_Meshes.get(item.mesh);
             const auto* material = m_Materials.get(item.material);
 
@@ -422,51 +427,44 @@ namespace mage {
                 continue;
             }
 
-            // Transform the mesh's local bounds into
-            // a world-space axis-aligned bounding box.
             const AABB worldBounds = mesh->getBounds().transformed(item.world);
 
             if (!worldBounds.isValid()) {
                 Log::error("Failed to calculate world-space bounds");
-
                 return false;
             }
 
+            // Preserve submission-order requirements.
+            if (!material->desc.state.depthTest || !material->desc.state.depthWrite) {
+                canSort = false;
+            }
+
+            // Only items potentially visible to this camera enter its opaque queue.
+            if (!frustum->mayIntersect(worldBounds)) {
+                ++m_Stats.frustumCulled;
+                continue;
+            }
+
             const glm::vec4 worldCenter(worldBounds.center(), 1.0f);
-
             const glm::vec4 viewCenter = m_View.view * worldCenter;
-
             const auto key = makeOpaqueSortKey(material->desc.shader, item.material, item.mesh, -viewCenter.z);
 
             if (!key.has_value()) {
                 Log::error("Failed to construct opaque sort key");
-
                 return false;
             }
 
-            m_OpaqueQueue.push_back({*key, static_cast<std::uint32_t>(i)});
-
-            if (!material->desc.state.depthTest || !material->desc.state.depthWrite) {
-
-                canSort = false;
-            }
+            m_OpaqueQueue.push_back({ *key, static_cast<std::uint32_t>(i) });
         }
 
         if (canSort) {
-            std::sort(
-                m_OpaqueQueue.begin(),
-                m_OpaqueQueue.end(),
-
-                [](const DrawCommand& a,
-                    const DrawCommand& b) {
-
-                        if (a.sortKey != b.sortKey) {
-                            return a.sortKey < b.sortKey;
-                        }
-
-                        return a.itemIndex < b.itemIndex;
+            std::sort(m_OpaqueQueue.begin(), m_OpaqueQueue.end(), [](const DrawCommand& a, const DrawCommand& b) {
+                if (a.sortKey != b.sortKey) {
+                    return a.sortKey < b.sortKey;
                 }
-            );
+
+                return a.itemIndex < b.itemIndex;
+                });
         }
 
         return true;
