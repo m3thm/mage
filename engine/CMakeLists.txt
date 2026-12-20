@@ -80,6 +80,9 @@ add_library(mage_engine STATIC
 
     include/mage/render/DrawCommand.h
     src/render/DrawCommand.cpp
+    
+    include/mage/gfx/GlState.h
+    src/gfx/GlState.cpp
 )
 
 target_include_directories(mage_engine PUBLIC

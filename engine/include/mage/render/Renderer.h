@@ -11,6 +11,7 @@
 #include <mage/render/Light.h>
 #include <mage/render/DrawCommand.h>
 #include <mage/gfx/UniformBuffer.h>
+#include <mage/gfx/GlState.h>
 
 #include <vector>
 #include <cstddef>
@@ -23,6 +24,7 @@ namespace mage {
         std::size_t shaderBinds = 0;
         std::size_t materialBinds = 0;
         std::size_t meshBinds = 0;
+        std::size_t stateChanges = 0;
     };
 
     class Renderer {
@@ -101,6 +103,7 @@ namespace mage {
         bool m_Wireframe = false;
 
         RendererStats m_Stats{};
+        gfx::GlState m_GlState;
     };
 
 }

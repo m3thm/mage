@@ -116,6 +116,8 @@ namespace mage {
             return false;
         }
 
+        m_GlState.invalidate();
+        m_GlState.resetFrameStats();
         m_Initialized = true;
 
         try {
@@ -176,6 +178,11 @@ namespace mage {
         m_Initialized = false;
         
         m_OpaqueQueue.clear();
+
+        m_GlState.invalidate();
+        m_GlState.resetFrameStats();
+
+        m_Stats = {};
     }
     
     MeshHandle Renderer::createMesh(const MeshData& data) {
@@ -472,13 +479,13 @@ namespace mage {
 
             // Validate per-object transformation data
             // before making resource binding changes.
+            const glm::mat3 linearTransform(item.world);
+
+            const float determinant = glm::determinant(linearTransform);
+            const bool mirrored = std::isfinite(determinant) && determinant < 0.0f;
             glm::mat3 normalMatrix(1.0f);
 
             if (shader->hasNormalMatrix()) {
-                const glm::mat3 linearTransform(item.world);
-
-                const float determinant = glm::determinant(linearTransform);
-
                 if (!std::isfinite(determinant) || determinant == 0.0f) {
                     continue;
                 }
@@ -503,7 +510,7 @@ namespace mage {
 
             // Apply the material only when it changes.
             if (item.material != currentMaterial) {
-                gfx::applyRenderState(material->desc.state);
+                m_GlState.apply(material->desc.state);
 
                 material->parameters.bindBase(
                     MaterialBinding
@@ -536,6 +543,7 @@ namespace mage {
                 ++m_Stats.meshBinds;
             }
 
+            m_GlState.setFrontFaceClockwise(mirrored);
             // Transformation data belongs to this item,
             // even when every resource remains unchanged.
             shader->writeModel(item.world);
@@ -585,6 +593,7 @@ namespace mage {
 
         m_View = view;
         m_Stats = {};
+        m_GlState.resetFrameStats();
         m_Items.clear();
         m_Lights.clear();
         m_OpaqueQueue.clear();
@@ -712,11 +721,12 @@ namespace mage {
         m_FrameUniforms.bindBase(FrameBinding);
         m_LightUniforms.bindBase(LightBinding);
 
-        gfx::clearFrame(m_Width, m_Height, 0.055f, 0.075f, 0.095f, 1.0f);
+        gfx::clearFrame(m_GlState, m_Width, m_Height, 0.055f, 0.075f, 0.095f, 1.0f);
 
-        gfx::setWireframe(m_Wireframe);
+        m_GlState.setWireframe(m_Wireframe);
 
         executeQueue(m_OpaqueQueue);
+        m_Stats.stateChanges = m_GlState.getChangeCount();
 
         ShaderProgram::deactivate();
 

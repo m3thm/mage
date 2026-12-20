@@ -21,6 +21,7 @@
 #include <glm/gtc/quaternion.hpp>
 #include <vector>
 #include <cstdint>
+#include <cstddef>
 
 namespace {
 
@@ -267,7 +268,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	FlyCameraController controller;
 
 	float elapsedTime = 0.0f;
-	bool loggedStats = false;
+	std::size_t statsFramesLogged = 0;
 
 	return app.run(
 		[&](Window& window,
@@ -320,14 +321,19 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 			if (!submitScene(scene, view, renderer)) {
 				Log::error("Scene submission or rendering failed");
 			}
-			else if (!loggedStats) {
+			else if (statsFramesLogged < 2) {
 				const RendererStats stats = renderer.getStats();
 
 				Log::info(
-					"Draw calls: ", stats.drawCalls, " | Shader binds: ", stats.shaderBinds,
-					" | Material binds: ", stats.materialBinds, " | Mesh binds: ", stats.meshBinds);
+					"Frame: ", statsFramesLogged + 1,
+					" | Draw calls: ", stats.drawCalls,
+					" | Shader binds: ", stats.shaderBinds,
+					" | Material binds: ", stats.materialBinds,
+					" | Mesh binds: ", stats.meshBinds,
+					" | State changes: ", stats.stateChanges
+				);
 
-				loggedStats = true;
+				++statsFramesLogged;
 			}
 
 			if (!debugOutputEnabled) {
