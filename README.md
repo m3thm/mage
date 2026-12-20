@@ -8,12 +8,16 @@ A lightweight, cross-platform OpenGL renderer written in C++17. Mage is a person
 
 ## Features
 
-- **Rendering:** Submission-based forward renderer with Phong/unlit shaders, directional/point/spot lights, and a camera-mounted flashlight.
-- **Materials:** Shader handles, fixed render state, texture slots, base-colour maps, emissive colour, and Phong parameters.
-- **Resources & UBOs:** Renderer-owned GPU resources (move-only RAII, typed generational handles) and separate uniform buffers for frame, lighting, and material data, with per-draw model/normal matrices.
-- **Geometry & Visibility:** Indexed procedural meshes with submesh ranges, local/world-space bounding boxes, and conservative frustum culling.
-- **Queues & State:** 64-bit opaque sort keys, resource-aware queue execution, cached OpenGL state, back-face culling, and mirrored-transform handling.
-- **Architecture & Diagnostics:** Static `mage_engine` library with a separate sandbox (input, timing, fly camera), OpenGL diagnostics, and per-frame stats (submissions, draws, bindings, state changes).
+- **Rendering:** submission-based forward renderer with Phong and unlit shaders, directional, point and spot lights, and a camera-mounted flashlight.
+- **Materials:** shader handles, fixed render state, texture slots, base-colour textures, emissive colour and Phong surface parameters.
+- **Resources:** renderer-owned GPU resources, move-only RAII wrappers and typed generational handles.
+- **Uniform buffers:** separate frame, lighting and material data, with per-draw model and normal matrices.
+- **Geometry:** indexed procedural meshes, submesh ranges and local bounding boxes.
+- **Architecture:** static engine library (`mage_engine`) with a separate sandbox, input, timing, fly camera and OpenGL diagnostics.
+- **Render queues:** 64-bit opaque sort keys and resource-aware queue execution.
+- **State management:** cached OpenGL render state, back-face culling and mirrored-transform handling.
+- **Visibility:** world-space bounding boxes and conservative camera frustum culling.
+- **Diagnostics:** per-frame submission, draw, resource-binding and state-change statistics.
 
 Built with OpenGL 3.3 Core, C++17, GLFW, GLAD, GLM, stb_image and CMake. Dependencies are included in `external/`.
 
@@ -83,7 +87,7 @@ cmake --build build --parallel
 - [x] Cross-platform application foundation
 - [x] GPU resource ownership and generational handles
 - [x] Renderer submission API, materials and uniform buffers
-- [x] Render queues, state caching and frustum culling (next)
+- [x] Render queues, state caching and frustum culling
 - [ ] Dear ImGui and diagnostics
 - [ ] Framebuffers, HDR, colour management, tone mapping and MSAA
 - [ ] Skyboxes, transparency and shadow mapping
