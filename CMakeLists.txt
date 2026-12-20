@@ -47,3 +47,23 @@ endfunction()
 # Project targets
 add_subdirectory(engine)
 add_subdirectory(sandbox)
+
+include(CTest)
+
+if(BUILD_TESTING)
+    add_executable(mage_bounds_tests
+        tests/AABBTests.cpp
+    )
+
+    target_link_libraries(
+        mage_bounds_tests
+        PRIVATE mage_engine
+    )
+
+    mage_enable_warnings(mage_bounds_tests)
+
+    add_test(
+        NAME mage_bounds_tests
+        COMMAND mage_bounds_tests
+    )
+endif()

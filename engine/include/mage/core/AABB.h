@@ -20,6 +20,11 @@ namespace mage {
         bool isValid() const;
 
         void expand(const glm::vec3& point);
+
+        glm::vec3 center() const;
+        glm::vec3 halfExtents() const;
+
+        AABB transformed(const glm::mat4& world) const;
     };
 
 }

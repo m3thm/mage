@@ -422,22 +422,32 @@ namespace mage {
                 continue;
             }
 
-            const auto& bounds = mesh->getBounds();
+            // Transform the mesh's local bounds into
+            // a world-space axis-aligned bounding box.
+            const AABB worldBounds = mesh->getBounds().transformed(item.world);
 
-            const glm::vec3 localCenter = 0.5f * bounds.minimum + 0.5f * bounds.maximum;
-            const glm::vec4 worldCenter = item.world * glm::vec4(localCenter, 1.0f);
+            if (!worldBounds.isValid()) {
+                Log::error("Failed to calculate world-space bounds");
+
+                return false;
+            }
+
+            const glm::vec4 worldCenter(worldBounds.center(), 1.0f);
+
             const glm::vec4 viewCenter = m_View.view * worldCenter;
 
             const auto key = makeOpaqueSortKey(material->desc.shader, item.material, item.mesh, -viewCenter.z);
 
             if (!key.has_value()) {
                 Log::error("Failed to construct opaque sort key");
+
                 return false;
             }
 
-            m_OpaqueQueue.push_back({ *key, static_cast<std::uint32_t>(i) });
+            m_OpaqueQueue.push_back({*key, static_cast<std::uint32_t>(i)});
 
             if (!material->desc.state.depthTest || !material->desc.state.depthWrite) {
+
                 canSort = false;
             }
         }
@@ -447,12 +457,14 @@ namespace mage {
                 m_OpaqueQueue.begin(),
                 m_OpaqueQueue.end(),
 
-                [](const DrawCommand& a, const DrawCommand& b) {
-                    if (a.sortKey != b.sortKey) {
-                        return a.sortKey < b.sortKey;
-                    }
+                [](const DrawCommand& a,
+                    const DrawCommand& b) {
 
-                    return a.itemIndex < b.itemIndex;
+                        if (a.sortKey != b.sortKey) {
+                            return a.sortKey < b.sortKey;
+                        }
+
+                        return a.itemIndex < b.itemIndex;
                 }
             );
         }
