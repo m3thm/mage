@@ -12,6 +12,10 @@
 namespace mage {
 
     namespace {
+        constexpr bool verificationSorting = true;
+        constexpr bool verificationCulling = true;
+        constexpr bool verificationReuse = true;
+
         mage::Matrix4Data packMatrix(const glm::mat4& matrix) {
             mage::Matrix4Data packed{};
 
@@ -440,7 +444,7 @@ namespace mage {
             }
 
             // Only items potentially visible to this camera enter its opaque queue.
-            if (!frustum->mayIntersect(worldBounds)) {
+            if (verificationCulling && !frustum->mayIntersect(worldBounds)) {
                 ++m_Stats.frustumCulled;
                 continue;
             }
@@ -457,7 +461,7 @@ namespace mage {
             m_OpaqueQueue.push_back({ *key, static_cast<std::uint32_t>(i) });
         }
 
-        if (canSort) {
+        if (verificationSorting && canSort) {
             std::sort(m_OpaqueQueue.begin(), m_OpaqueQueue.end(), [](const DrawCommand& a, const DrawCommand& b) {
                 if (a.sortKey != b.sortKey) {
                     return a.sortKey < b.sortKey;
@@ -466,6 +470,8 @@ namespace mage {
                 return a.itemIndex < b.itemIndex;
                 });
         }
+
+        m_Stats.queuedItems = m_OpaqueQueue.size();
 
         return true;
     }
@@ -507,6 +513,14 @@ namespace mage {
                     !isFiniteVector(glm::vec4(normalMatrix[2], 0.0f))) {
                     continue;
                 }
+            }
+
+            if (!verificationReuse) {
+                currentShader = {};
+                currentMaterial = {};
+                currentMesh = {};
+
+                m_GlState.invalidate();
             }
 
             // Activate a program only when it changes.
@@ -570,6 +584,8 @@ namespace mage {
 
                 ++m_Stats.drawCalls;
             }
+
+            ++m_Stats.renderedItems;
         }
     }
 
@@ -697,6 +713,8 @@ namespace mage {
 
         m_Items.push_back(item);
 
+        ++m_Stats.submittedItems;
+
         return true;
     }
 
@@ -731,11 +749,18 @@ namespace mage {
         m_FrameUniforms.bindBase(FrameBinding);
         m_LightUniforms.bindBase(LightBinding);
 
+        if (!verificationReuse) {
+            m_GlState.invalidate();
+        }
+
         gfx::clearFrame(m_GlState, m_Width, m_Height, 0.055f, 0.075f, 0.095f, 1.0f);
 
         m_GlState.setWireframe(m_Wireframe);
 
         executeQueue(m_OpaqueQueue);
+
+        m_Stats.skippedItems = m_Stats.submittedItems - m_Stats.frustumCulled - m_Stats.renderedItems;
+
         m_Stats.stateChanges = m_GlState.getChangeCount();
 
         ShaderProgram::deactivate();

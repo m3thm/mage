@@ -20,12 +20,18 @@
 namespace mage {
 
     struct RendererStats {
+        std::size_t submittedItems = 0;
+        std::size_t queuedItems = 0;
+        std::size_t renderedItems = 0;
+        std::size_t skippedItems = 0;
+
+        std::size_t frustumCulled = 0;
+
         std::size_t drawCalls = 0;
         std::size_t shaderBinds = 0;
         std::size_t materialBinds = 0;
         std::size_t meshBinds = 0;
         std::size_t stateChanges = 0;
-        std::size_t frustumCulled = 0;
     };
 
     class Renderer {

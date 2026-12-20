@@ -82,4 +82,20 @@ if(BUILD_TESTING)
         NAME mage_frustum_tests
         COMMAND mage_frustum_tests
     )
+
+    add_executable(mage_sort_key_tests
+        tests/SortKeyTests.cpp
+    )
+
+    target_link_libraries(
+        mage_sort_key_tests
+        PRIVATE mage_engine
+    )
+
+    mage_enable_warnings(mage_sort_key_tests)
+
+    add_test(
+        NAME mage_sort_key_tests
+        COMMAND mage_sort_key_tests
+    )
 endif()

@@ -253,41 +253,6 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 		scene.objects.push_back(markerObject);
 	}
 
-	//
-	SceneObject behindCamera;
-
-	behindCamera.mesh = mesh;
-	behindCamera.material = materialA;
-
-	behindCamera.transform.setPosition(
-		glm::vec3(0.0f, 0.8f, 9.0f)
-	);
-
-	scene.objects.push_back(behindCamera);
-
-	SceneObject outsideSide;
-
-	outsideSide.mesh = mesh;
-	outsideSide.material = materialA;
-
-	outsideSide.transform.setPosition(
-		glm::vec3(100.0f, 0.8f, 0.0f)
-	);
-
-	scene.objects.push_back(outsideSide);
-
-	SceneObject beyondFarPlane;
-
-	beyondFarPlane.mesh = mesh;
-	beyondFarPlane.material = materialA;
-
-	beyondFarPlane.transform.setPosition(
-		glm::vec3(0.0f, 0.8f, -200.0f)
-	);
-
-	scene.objects.push_back(beyondFarPlane);
-	//
-
 	scene.flashlight.type = LightType::Spot;
 
 	scene.flashlight.tint = glm::vec3(0.93f, 0.97f, 1.0f);
@@ -304,7 +269,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 	float elapsedTime = 0.0f;
 	std::size_t frameNumber = 0;
-	std::size_t lastCulled = 0;
+	RendererStats previousStats{};
 
 	return app.run(
 		[&](Window& window,
@@ -357,19 +322,31 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 			if (!submitScene(scene, view, renderer)) {
 				Log::error("Scene submission or rendering failed");
 			}
-			if (!submitScene(scene, view, renderer)) {
-				Log::error("Scene submission or rendering failed");
-			}
 			else {
 				++frameNumber;
+
 				const RendererStats stats = renderer.getStats();
 
-				if (frameNumber <= 2 || stats.frustumCulled != lastCulled) {
+				const bool changed =
+					stats.submittedItems != previousStats.submittedItems ||
+					stats.queuedItems != previousStats.queuedItems ||
+					stats.renderedItems != previousStats.renderedItems ||
+					stats.skippedItems != previousStats.skippedItems ||
+					stats.frustumCulled != previousStats.frustumCulled ||
+					stats.drawCalls != previousStats.drawCalls ||
+					stats.shaderBinds != previousStats.shaderBinds ||
+					stats.materialBinds != previousStats.materialBinds ||
+					stats.meshBinds != previousStats.meshBinds ||
+					stats.stateChanges != previousStats.stateChanges;
 
+				if (frameNumber <= 2 || changed) {
 					Log::info(
 						"Frame: ", frameNumber,
-						" | Objects: ", scene.objects.size(),
+						" | Submitted: ", stats.submittedItems,
+						" | Queued: ", stats.queuedItems,
+						" | Rendered: ", stats.renderedItems,
 						" | Culled: ", stats.frustumCulled,
+						" | Skipped: ", stats.skippedItems,
 						" | Draw calls: ", stats.drawCalls,
 						" | Shader binds: ", stats.shaderBinds,
 						" | Material binds: ", stats.materialBinds,
@@ -378,7 +355,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 					);
 				}
 
-				lastCulled = stats.frustumCulled;
+				previousStats = stats;
 			}
 
 			if (!debugOutputEnabled) {
