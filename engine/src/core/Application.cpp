@@ -20,6 +20,10 @@ namespace mage {
         return m_Input.value();
     }
 
+    const Time& Application::getTime() const {
+        return m_Time;
+    }
+
     int Application::run(const UpdateCallback& update, const RenderCallback& render) {
         if (!isValid() || !update || !render) {
             Log::error("Invalid application or callbacks");

@@ -18,6 +18,7 @@ namespace mage {
         L,
         F1,
         F2,
+        F3,
         Escape,
 
         Count

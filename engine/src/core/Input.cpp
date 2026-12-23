@@ -50,6 +50,7 @@ namespace mage {
         case GLFW_KEY_L:      return Key::L;
         case GLFW_KEY_F1:     return Key::F1;
         case GLFW_KEY_F2:     return Key::F2;
+        case GLFW_KEY_F3:     return Key::F3;
         case GLFW_KEY_ESCAPE: return Key::Escape;
 
         default: return Key::Count;
