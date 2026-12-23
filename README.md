@@ -19,7 +19,7 @@ A lightweight, cross-platform OpenGL renderer written in C++17. Mage is a person
 - **Visibility:** world-space bounding boxes and conservative camera frustum culling.
 - **Diagnostics:** per-frame submission, draw, resource-binding and state-change statistics.
 
-Built with OpenGL 3.3 Core, C++17, GLFW, GLAD, GLM, stb_image and CMake. Dependencies are included in `external/`.
+Built with OpenGL 3.3 Core, C++17, GLFW, GLAD, GLM, stb_image, Dear ImGui 1.93.1 and CMake. Dependencies are included in `external/`.
 
 ## Platform Support
 

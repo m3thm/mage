@@ -29,6 +29,29 @@ endif()
 # OpenGL
 find_package(OpenGL REQUIRED)
 
+# Dear ImGui
+add_library(imgui STATIC
+    external/imgui/imgui.cpp
+    external/imgui/imgui_draw.cpp
+    external/imgui/imgui_tables.cpp
+    external/imgui/imgui_widgets.cpp
+    external/imgui/backends/imgui_impl_glfw.cpp
+    external/imgui/backends/imgui_impl_opengl3.cpp
+)
+
+target_include_directories(imgui SYSTEM PUBLIC
+    ${PROJECT_SOURCE_DIR}/external/imgui
+    ${PROJECT_SOURCE_DIR}/external/imgui/backends
+)
+
+target_link_libraries(imgui PRIVATE
+    glfw
+)
+
+if(CMAKE_DL_LIBS)
+    target_link_libraries(imgui PRIVATE ${CMAKE_DL_LIBS})
+endif()
+
 function(mage_enable_warnings target)
     if(MSVC)
         target_compile_options(${target} PRIVATE

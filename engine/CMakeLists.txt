@@ -101,7 +101,7 @@ target_include_directories(mage_engine SYSTEM PRIVATE
 )
 
 target_link_libraries(mage_engine
-    PUBLIC glad
+    PUBLIC glad imgui
     PRIVATE glfw OpenGL::GL
 )
 
