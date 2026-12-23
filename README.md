@@ -4,7 +4,7 @@
 
 A lightweight, cross-platform OpenGL renderer written in C++17. Mage is a personal, learning-driven project that began with [LearnOpenGL](https://learnopengl.com/) and is evolving into an independent rendering framework, with the aim of becoming the foundation of a game engine.
 
-![Mage viewport](.github/images/mage-screenshot-0.4.0.png)
+![Mage viewport](.github/images/mage-screenshot-0.6.0.png)
 
 ## Features
 
@@ -17,7 +17,8 @@ A lightweight, cross-platform OpenGL renderer written in C++17. Mage is a person
 - **Render queues:** 64-bit opaque sort keys and resource-aware queue execution.
 - **State management:** cached OpenGL render state, back-face culling and mirrored-transform handling.
 - **Visibility:** world-space bounding boxes and conservative camera frustum culling.
-- **Diagnostics:** per-frame submission, draw, resource-binding and state-change statistics.
+- **Developer tools:** Dear ImGui 1.93.1 diagnostics panel with wall-clock frame timing, renderer statistics, light toggles and UI/camera input modes.
+- **Debug rendering:** world-space debug lines and wire boxes, including optional object bounding-box visualization.
 
 Built with OpenGL 3.3 Core, C++17, GLFW, GLAD, GLM, stb_image, Dear ImGui 1.93.1 and CMake. Dependencies are included in `external/`.
 
@@ -79,7 +80,10 @@ cmake --build build --parallel
 | Scroll wheel | Adjust field of view |
 | L | Toggle flashlight |
 | F1 / F2 | Solid / wireframe |
+| F3 | Toggle UI / camera mode |
 | Esc | Exit |
+
+Camera movement and the F1/F2/L shortcuts apply only in camera mode. Press F3 to release the cursor for the Diagnostics panel and F3 again to return.
 
 ## Roadmap
 
@@ -88,7 +92,7 @@ cmake --build build --parallel
 - [x] GPU resource ownership and generational handles
 - [x] Renderer submission API, materials and uniform buffers
 - [x] Render queues, state caching and frustum culling
-- [ ] Dear ImGui and diagnostics
+- [x] Dear ImGui and diagnostics
 - [ ] Framebuffers, HDR, colour management, tone mapping and MSAA
 - [ ] Skyboxes, transparency and shadow mapping
 - [ ] glTF loading and normal mapping
