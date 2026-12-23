@@ -86,6 +86,9 @@ add_library(mage_engine STATIC
     
     include/mage/core/Frustum.h
     src/core/Frustum.cpp
+    
+    include/mage/gfx/ImGuiLayer.h
+    src/gfx/ImGuiLayer.cpp
 )
 
 target_include_directories(mage_engine PUBLIC

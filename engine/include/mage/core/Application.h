@@ -29,6 +29,7 @@ namespace mage {
 
         bool isValid() const;
 
+        Window& getWindow();
         Input& getInput();
 
         int run(const UpdateCallback& update, const RenderCallback& render);

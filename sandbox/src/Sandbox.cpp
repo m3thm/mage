@@ -17,6 +17,9 @@
 #include <mage/render/Light.h>
 #include <mage/render/RenderView.h>
 #include <mage/gfx/DebugOutput.h>
+#include <mage/gfx/DebugOutput.h>
+#include <mage/gfx/ImGuiLayer.h>
+#include <imgui.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <vector>
@@ -72,6 +75,14 @@ namespace {
 		const bool completed = renderer.endFrame();
 
 		return allAccepted && completed;
+	}
+
+	void drawImGuiSmokeTest() {
+		ImGui::SetNextWindowPos(ImVec2(16.0f, 16.0f), ImGuiCond_Once);
+		ImGui::Begin("Mage");
+		ImGui::Text("Dear ImGui %s", IMGUI_VERSION);
+		ImGui::TextUnformatted("Lifecycle and backbuffer rendering are active.");
+		ImGui::End();
 	}
 }
 
@@ -271,16 +282,25 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	std::size_t frameNumber = 0;
 	RendererStats previousStats{};
 
+	gfx::ImGuiLayer imgui;
+
+	if (!imgui.init(app.getWindow())) {
+		return -1;
+	}
+
 	return app.run(
 		[&](Window& window,
 			const Input& input,
 			float deltaTime) {
 
-				elapsedTime += deltaTime;
-
 				if (input.pressed(Key::Escape)) {
 					window.requestClose();
+					return;
 				}
+
+				imgui.beginFrame();
+
+				elapsedTime += deltaTime;
 
 				if (input.pressed(Key::F1)) {
 					renderer.setWireframe(false);
@@ -295,6 +315,8 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 				}
 
 				controller.update(camera, input, deltaTime);
+
+				drawImGuiSmokeTest();
 		},
 
 		[&](FramebufferSize size) {
@@ -357,6 +379,8 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 				previousStats = stats;
 			}
+
+			imgui.endFrame();
 
 			if (!debugOutputEnabled) {
 				gfx::checkErrors("Renderer preview frame");

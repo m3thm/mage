@@ -12,6 +12,10 @@ namespace mage {
         return m_Window.isValid() && m_Input.has_value();
     }
 
+    Window& Application::getWindow() {
+        return m_Window;
+    }
+
     Input& Application::getInput() {
         return m_Input.value();
     }
