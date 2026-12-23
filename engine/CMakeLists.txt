@@ -86,6 +86,12 @@ add_library(mage_engine STATIC
     
     include/mage/core/Frustum.h
     src/core/Frustum.cpp
+    
+    include/mage/gfx/ImGuiLayer.h
+    src/gfx/ImGuiLayer.cpp
+    
+    include/mage/gfx/DebugLineRenderer.h
+    src/gfx/DebugLineRenderer.cpp
 )
 
 target_include_directories(mage_engine PUBLIC
@@ -101,7 +107,7 @@ target_include_directories(mage_engine SYSTEM PRIVATE
 )
 
 target_link_libraries(mage_engine
-    PUBLIC glad
+    PUBLIC glad imgui
     PRIVATE glfw OpenGL::GL
 )
 

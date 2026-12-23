@@ -12,9 +12,11 @@
 #include <mage/render/DrawCommand.h>
 #include <mage/gfx/UniformBuffer.h>
 #include <mage/gfx/GlState.h>
+#include <mage/gfx/DebugLineRenderer.h>
 
 #include <vector>
 #include <cstddef>
+#include <optional>
 #include <filesystem>
 
 namespace mage {
@@ -58,6 +60,7 @@ namespace mage {
         void destroy(MaterialHandle handle) noexcept;
 
         bool isAlive(MeshHandle handle) const noexcept;
+        std::optional<AABB> getMeshBounds(MeshHandle handle) const noexcept;
         bool isAlive(TextureHandle handle) const noexcept;
         bool isAlive(ShaderHandle handle) const noexcept;
 
@@ -73,6 +76,8 @@ namespace mage {
         bool beginFrame(const RenderView& view);
         bool submitLight(const Light& light);
         bool submit(const RenderItem& item);
+        bool submitDebugLine(const glm::vec3& from, const glm::vec3& to, const glm::vec3& color);
+        bool submitDebugBox(const AABB& bounds, const glm::vec3& color);
         bool endFrame();
 
         RendererStats getStats() const noexcept {
@@ -111,6 +116,7 @@ namespace mage {
 
         RendererStats m_Stats{};
         gfx::GlState m_GlState;
+        gfx::DebugLineRenderer m_DebugLines;
     };
 
 }

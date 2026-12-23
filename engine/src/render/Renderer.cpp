@@ -144,6 +144,13 @@ namespace mage {
                 shutdown();
                 return false;
             }
+
+            if (!m_DebugLines.init()) {
+                Log::error("Failed to initialize debug line renderer");
+
+                shutdown();
+                return false;
+            }
         }
         catch (...) {
             shutdown();
@@ -160,6 +167,7 @@ namespace mage {
 
         m_Items.clear();
         m_Lights.clear();
+        m_DebugLines.shutdown();
         m_FrameActive = false;
 
         m_FrameUniforms.release();
@@ -288,6 +296,16 @@ namespace mage {
 
     bool Renderer::isAlive(MeshHandle handle) const noexcept {
         return m_Meshes.contains(handle);
+    }
+
+    std::optional<AABB> Renderer::getMeshBounds(MeshHandle handle) const noexcept {
+        const auto* mesh = m_Meshes.get(handle);
+
+        if (!mesh) {
+            return std::nullopt;
+        }
+
+        return mesh->getBounds();
     }
 
     bool Renderer::isAlive(TextureHandle handle) const noexcept {
@@ -612,6 +630,7 @@ namespace mage {
         m_Items.clear();
         m_Lights.clear();
         m_OpaqueQueue.clear();
+        m_DebugLines.clear();
         m_FrameActive = true;
 
         return true;
@@ -707,6 +726,22 @@ namespace mage {
         return true;
     }
 
+    bool Renderer::submitDebugLine(const glm::vec3& from, const glm::vec3& to, const glm::vec3& color) {
+        if (!m_FrameActive) {
+            return false;
+        }
+
+        return m_DebugLines.addLine(from, to, color);
+    }
+
+    bool Renderer::submitDebugBox(const AABB& bounds, const glm::vec3& color) {
+        if (!m_FrameActive) {
+            return false;
+        }
+
+        return m_DebugLines.addBox(bounds, color);
+    }
+
     bool Renderer::endFrame() {
         if (!m_FrameActive) {
             return false;
@@ -716,6 +751,7 @@ namespace mage {
             m_OpaqueQueue.clear();
             m_Items.clear();
             m_Lights.clear();
+            m_DebugLines.clear();
             m_FrameActive = false;
 
             return false;
@@ -730,6 +766,7 @@ namespace mage {
             m_Items.clear();
             m_Lights.clear();
             m_OpaqueQueue.clear();
+            m_DebugLines.clear();
             m_FrameActive = false;
 
             return false;
@@ -744,6 +781,21 @@ namespace mage {
 
         executeQueue(m_OpaqueQueue);
 
+        if (!m_DebugLines.isEmpty()) {
+            RenderState debugState;
+            debugState.depthTest = false;
+            debugState.depthWrite = false;
+            debugState.cull = CullMode::None;
+            debugState.blend = BlendMode::Opaque;
+
+            m_GlState.apply(debugState);
+
+            m_DebugLines.draw(m_View.projection * m_View.view);
+
+            ++m_Stats.drawCalls;
+            ++m_Stats.shaderBinds;
+        }
+
         m_Stats.skippedItems = m_Stats.submittedItems - m_Stats.frustumCulled - m_Stats.renderedItems;
 
         m_Stats.stateChanges = m_GlState.getChangeCount();
@@ -753,6 +805,7 @@ namespace mage {
         m_Items.clear();
         m_Lights.clear();
         m_OpaqueQueue.clear();
+        m_DebugLines.clear();
 
         m_FrameActive = false;
 

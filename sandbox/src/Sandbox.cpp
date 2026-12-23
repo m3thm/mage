@@ -9,6 +9,7 @@
 #include <mage/core/Handle.h>
 #include <mage/core/MeshBuilder.h>
 #include <mage/core/TextureData.h>
+#include <mage/core/AABB.h>
 #include <mage/assets/ImageLoader.h>
 #include <mage/render/Renderer.h>
 #include <mage/render/Camera.h>
@@ -17,6 +18,8 @@
 #include <mage/render/Light.h>
 #include <mage/render/RenderView.h>
 #include <mage/gfx/DebugOutput.h>
+#include <mage/gfx/ImGuiLayer.h>
+#include <imgui.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <vector>
@@ -32,14 +35,30 @@ namespace {
 		mage::MaterialHandle material;
 
 		std::uint32_t flags = 0;
+		bool enabled = true;
+	};
+
+	struct SceneLight {
+		mage::Light light;
+		bool enabled = true;
 	};
 
 	struct Scene {
 		std::vector<SceneObject> objects;
-		std::vector<mage::Light> lights;
+		std::vector<SceneLight> lights;
 
 		mage::Light flashlight;
 		bool flashlightEnabled = false;
+
+		mage::AABB debugDemoBox;
+		bool showDebugLines = true;
+		bool showObjectBounds = true;
+	};
+
+	struct FrameTiming {
+		float frameMs = 0.0f;
+		float fps = 0.0f;
+		bool hasSample = false;
 	};
 
 	bool submitScene(const Scene& scene, const mage::RenderView& view, mage::Renderer& renderer) {
@@ -49,8 +68,8 @@ namespace {
 
 		bool allAccepted = true;
 
-		for (const auto& light : scene.lights) {
-			if (!renderer.submitLight(light)) {
+		for (const auto& entry : scene.lights) {
+			if (entry.enabled && !renderer.submitLight(entry.light)) {
 				allAccepted = false;
 			}
 		}
@@ -62,9 +81,45 @@ namespace {
 		}
 
 		for (const auto& object : scene.objects) {
-			const mage::RenderItem item{ object.mesh, object.material, object.transform.getMatrix(), object.flags };
+			if (!object.enabled) {
+				continue;
+			}
+
+			const glm::mat4 world = object.transform.getMatrix();
+			const mage::RenderItem item{ object.mesh, object.material, world, object.flags };
 
 			if (!renderer.submit(item)) {
+				allAccepted = false;
+				continue;
+			}
+
+			if (scene.showObjectBounds) {
+				const auto localBounds = renderer.getMeshBounds(object.mesh);
+
+				if (!localBounds) {
+					allAccepted = false;
+					continue;
+				}
+
+				const mage::AABB worldBounds = localBounds->transformed(world);
+
+				if (!worldBounds.isValid() || !renderer.submitDebugBox(worldBounds, glm::vec3(0.35f, 0.95f, 0.55f))) {
+					allAccepted = false;
+				}
+			}
+		}
+
+		if (scene.showDebugLines) {
+			const glm::vec3 markerCenter = scene.debugDemoBox.center();
+
+			if (!renderer.submitDebugBox(scene.debugDemoBox, glm::vec3(1.0f, 0.82f, 0.35f))) {
+				allAccepted = false;
+			}
+
+			if (!renderer.submitDebugLine(
+				markerCenter,
+				glm::vec3(markerCenter.x, -1.0f, markerCenter.z),
+				glm::vec3(0.35f, 0.75f, 0.95f))) {
 				allAccepted = false;
 			}
 		}
@@ -72,6 +127,68 @@ namespace {
 		const bool completed = renderer.endFrame();
 
 		return allAccepted && completed;
+	}
+
+	void applyImGuiInteractionMode(bool uiMode) {
+		constexpr int interactionFlags = ImGuiConfigFlags_NoMouse | ImGuiConfigFlags_NoKeyboard;
+		ImGuiIO& io = ImGui::GetIO();
+
+		if (uiMode) {
+			io.ConfigFlags &= ~interactionFlags;
+		}
+		else {
+			io.ConfigFlags |= interactionFlags;
+		}
+	}
+
+	void drawDiagnosticsPanel(
+		const FrameTiming& timing,
+		const mage::RendererStats& stats,
+		bool uiMode,
+		Scene& scene,
+		std::size_t directionalLightIndex,
+		std::size_t pointLightIndex,
+		std::size_t pointMarkerIndex) {
+
+		ImGui::SetNextWindowPos(ImVec2(16.0f, 16.0f), ImGuiCond_Once);
+		ImGui::SetNextWindowSize(ImVec2(360.0f, 0.0f), ImGuiCond_Once);
+		ImGui::Begin("Diagnostics");
+
+		ImGui::SeparatorText("Frame");
+		if (timing.hasSample) {
+			ImGui::Text("Frame interval: %.2f ms (%.1f FPS)", timing.frameMs, timing.fps);
+		}
+		else {
+			ImGui::TextUnformatted("Frame interval: measuring...");
+		}
+		ImGui::TextDisabled("Wall-clock interval, not GPU execution time");
+
+		ImGui::SeparatorText("Renderer (last rendered frame)");
+		ImGui::Text("Submitted %zu | Queued %zu | Rendered %zu",
+			stats.submittedItems, stats.queuedItems, stats.renderedItems);
+		ImGui::Text("Frustum culled %zu | Skipped %zu",
+			stats.frustumCulled, stats.skippedItems);
+		ImGui::Text("Draw calls %zu | State changes %zu",
+			stats.drawCalls, stats.stateChanges);
+		ImGui::Text("Binds: shader %zu | material %zu | mesh %zu",
+			stats.shaderBinds, stats.materialBinds, stats.meshBinds);
+
+		ImGui::SeparatorText("Lights");
+		ImGui::Checkbox("Directional light", &scene.lights[directionalLightIndex].enabled);
+		ImGui::Checkbox("Point light", &scene.lights[pointLightIndex].enabled);
+		scene.objects[pointMarkerIndex].enabled = scene.lights[pointLightIndex].enabled;
+		ImGui::Checkbox("Flashlight", &scene.flashlightEnabled);
+
+		ImGui::SeparatorText("Debug");
+		ImGui::Checkbox("Debug lines (box + line)", &scene.showDebugLines);
+		ImGui::Checkbox("Object bounds (world-space AABB)", &scene.showObjectBounds);
+
+		ImGui::SeparatorText("Input");
+		ImGui::Text("Mode: %s", uiMode ? "UI (cursor released)" : "Camera (cursor captured)");
+		ImGui::TextDisabled("F3 toggles UI / camera mode");
+		ImGui::TextDisabled("F1/F2/L act in camera mode");
+
+		ImGui::End();
 	}
 }
 
@@ -220,38 +337,37 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	accentLight.strength = 1.8f;
 	accentLight.falloffDistance = 4.0f;
 
-	constexpr bool directionalEnabled = true;
-	constexpr bool pointEnabled = true;
+	const std::size_t directionalLightIndex = scene.lights.size();
+	scene.lights.push_back(SceneLight{ keyLight, true });
 
-	if (directionalEnabled) {
-		scene.lights.push_back(keyLight);
+	const std::size_t pointLightIndex = scene.lights.size();
+	scene.lights.push_back(SceneLight{ accentLight, true });
+
+	scene.debugDemoBox.expand(accentLight.position - glm::vec3(0.25f));
+	scene.debugDemoBox.expand(accentLight.position + glm::vec3(0.25f));
+
+	MaterialDesc marker;
+
+	marker.shader = unlitShader;
+
+	marker.params.baseColor = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+	marker.params.emissive = glm::vec4(accentLight.tint, 0.0f);
+
+	const auto markerMaterial = renderer.createMaterial(marker);
+
+	if (!markerMaterial.valid()) {
+		return -1;
 	}
 
-	if (pointEnabled) {
-		scene.lights.push_back(accentLight);
+	SceneObject markerObject;
 
-		MaterialDesc marker;
+	markerObject.mesh = mesh;
+	markerObject.material = markerMaterial;
+	markerObject.transform.setPosition(accentLight.position);
+	markerObject.transform.setScale(glm::vec3(0.14f));
 
-		marker.shader = unlitShader;
-
-		marker.params.baseColor = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
-		marker.params.emissive = glm::vec4(accentLight.tint, 0.0f);
-
-		const auto markerMaterial = renderer.createMaterial(marker);
-
-		if (!markerMaterial.valid()) {
-			return -1;
-		}
-
-		SceneObject markerObject;
-
-		markerObject.mesh = mesh;
-		markerObject.material = markerMaterial;
-		markerObject.transform.setPosition(accentLight.position);
-		markerObject.transform.setScale(glm::vec3(0.14f));
-
-		scene.objects.push_back(markerObject);
-	}
+	const std::size_t pointMarkerIndex = scene.objects.size();
+	scene.objects.push_back(markerObject);
 
 	scene.flashlight.type = LightType::Spot;
 
@@ -271,30 +387,71 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	std::size_t frameNumber = 0;
 	RendererStats previousStats{};
 
+	bool uiMode = false;
+
+	constexpr float frameTimingWindowSeconds = 0.25f;
+	float frameTimingAccumulator = 0.0f;
+	std::size_t frameTimingSamples = 0;
+	FrameTiming frameTiming{};
+
+	gfx::ImGuiLayer imgui;
+
+	if (!imgui.init(app.getWindow())) {
+		return -1;
+	}
+
 	return app.run(
 		[&](Window& window,
 			const Input& input,
 			float deltaTime) {
 
-				elapsedTime += deltaTime;
-
 				if (input.pressed(Key::Escape)) {
 					window.requestClose();
+					return;
 				}
 
-				if (input.pressed(Key::F1)) {
-					renderer.setWireframe(false);
+				if (input.pressed(Key::F3)) {
+					uiMode = !uiMode;
+					app.getInput().setCursorCaptured(!uiMode);
 				}
 
-				if (input.pressed(Key::F2)) {
-					renderer.setWireframe(true);
+				applyImGuiInteractionMode(uiMode);
+
+				imgui.beginFrame();
+
+				const float rawDeltaTime = app.getTime().getRawDeltaTime();
+
+				frameTimingAccumulator += rawDeltaTime;
+				++frameTimingSamples;
+
+				if (frameTimingAccumulator >= frameTimingWindowSeconds) {
+					frameTiming.frameMs = (frameTimingAccumulator / static_cast<float>(frameTimingSamples)) * 1000.0f;
+					frameTiming.fps = frameTiming.frameMs > 0.0f ? 1000.0f / frameTiming.frameMs : 0.0f;
+					frameTiming.hasSample = true;
+
+					frameTimingAccumulator = 0.0f;
+					frameTimingSamples = 0;
 				}
 
-				if (input.pressed(Key::L)) {
-					scene.flashlightEnabled = !scene.flashlightEnabled;
+				elapsedTime += deltaTime;
+
+				if (!uiMode) {
+					if (input.pressed(Key::F1)) {
+						renderer.setWireframe(false);
+					}
+
+					if (input.pressed(Key::F2)) {
+						renderer.setWireframe(true);
+					}
+
+					if (input.pressed(Key::L)) {
+						scene.flashlightEnabled = !scene.flashlightEnabled;
+					}
+
+					controller.update(camera, input, deltaTime);
 				}
 
-				controller.update(camera, input, deltaTime);
+				drawDiagnosticsPanel(frameTiming, previousStats, uiMode, scene, directionalLightIndex, pointLightIndex, pointMarkerIndex);
 		},
 
 		[&](FramebufferSize size) {
@@ -357,6 +514,8 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 				previousStats = stats;
 			}
+
+			imgui.endFrame();
 
 			if (!debugOutputEnabled) {
 				gfx::checkErrors("Renderer preview frame");

@@ -12,8 +12,16 @@ namespace mage {
         return m_Window.isValid() && m_Input.has_value();
     }
 
+    Window& Application::getWindow() {
+        return m_Window;
+    }
+
     Input& Application::getInput() {
         return m_Input.value();
+    }
+
+    const Time& Application::getTime() const {
+        return m_Time;
     }
 
     int Application::run(const UpdateCallback& update, const RenderCallback& render) {
