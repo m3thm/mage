@@ -798,5 +798,7 @@ namespace mage {
         m_DebugLines.clear();
 
         m_FrameActive = false;
+
+        return true;
     }
 }
