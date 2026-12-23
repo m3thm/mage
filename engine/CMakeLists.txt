@@ -89,6 +89,9 @@ add_library(mage_engine STATIC
     
     include/mage/gfx/ImGuiLayer.h
     src/gfx/ImGuiLayer.cpp
+    
+    include/mage/gfx/DebugLineRenderer.h
+    src/gfx/DebugLineRenderer.cpp
 )
 
 target_include_directories(mage_engine PUBLIC

@@ -9,6 +9,7 @@
 #include <mage/core/Handle.h>
 #include <mage/core/MeshBuilder.h>
 #include <mage/core/TextureData.h>
+#include <mage/core/AABB.h>
 #include <mage/assets/ImageLoader.h>
 #include <mage/render/Renderer.h>
 #include <mage/render/Camera.h>
@@ -48,6 +49,9 @@ namespace {
 
 		mage::Light flashlight;
 		bool flashlightEnabled = false;
+
+		mage::AABB debugDemoBox;
+		bool showDebugLines = true;
 	};
 
 	struct FrameTiming {
@@ -83,6 +87,21 @@ namespace {
 			const mage::RenderItem item{ object.mesh, object.material, object.transform.getMatrix(), object.flags };
 
 			if (!renderer.submit(item)) {
+				allAccepted = false;
+			}
+		}
+
+		if (scene.showDebugLines) {
+			const glm::vec3 markerCenter = scene.debugDemoBox.center();
+
+			if (!renderer.submitDebugBox(scene.debugDemoBox, glm::vec3(1.0f, 0.82f, 0.35f))) {
+				allAccepted = false;
+			}
+
+			if (!renderer.submitDebugLine(
+				markerCenter,
+				glm::vec3(markerCenter.x, -1.0f, markerCenter.z),
+				glm::vec3(0.35f, 0.75f, 0.95f))) {
 				allAccepted = false;
 			}
 		}
@@ -141,6 +160,9 @@ namespace {
 		ImGui::Checkbox("Point light", &scene.lights[pointLightIndex].enabled);
 		scene.objects[pointMarkerIndex].enabled = scene.lights[pointLightIndex].enabled;
 		ImGui::Checkbox("Flashlight", &scene.flashlightEnabled);
+
+		ImGui::SeparatorText("Debug");
+		ImGui::Checkbox("Debug lines (box + line)", &scene.showDebugLines);
 
 		ImGui::SeparatorText("Input");
 		ImGui::Text("Mode: %s", uiMode ? "UI (cursor released)" : "Camera (cursor captured)");
@@ -301,6 +323,9 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 	const std::size_t pointLightIndex = scene.lights.size();
 	scene.lights.push_back(SceneLight{ accentLight, true });
+
+	scene.debugDemoBox.expand(accentLight.position - glm::vec3(0.25f));
+	scene.debugDemoBox.expand(accentLight.position + glm::vec3(0.25f));
 
 	MaterialDesc marker;
 
