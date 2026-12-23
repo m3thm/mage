@@ -16,6 +16,7 @@
 
 #include <vector>
 #include <cstddef>
+#include <optional>
 #include <filesystem>
 
 namespace mage {
@@ -59,6 +60,7 @@ namespace mage {
         void destroy(MaterialHandle handle) noexcept;
 
         bool isAlive(MeshHandle handle) const noexcept;
+        std::optional<AABB> getMeshBounds(MeshHandle handle) const noexcept;
         bool isAlive(TextureHandle handle) const noexcept;
         bool isAlive(ShaderHandle handle) const noexcept;
 

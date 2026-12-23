@@ -298,6 +298,16 @@ namespace mage {
         return m_Meshes.contains(handle);
     }
 
+    std::optional<AABB> Renderer::getMeshBounds(MeshHandle handle) const noexcept {
+        const auto* mesh = m_Meshes.get(handle);
+
+        if (!mesh) {
+            return std::nullopt;
+        }
+
+        return mesh->getBounds();
+    }
+
     bool Renderer::isAlive(TextureHandle handle) const noexcept {
         return m_Textures.contains(handle);
     }

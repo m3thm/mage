@@ -52,6 +52,7 @@ namespace {
 
 		mage::AABB debugDemoBox;
 		bool showDebugLines = true;
+		bool showObjectBounds = true;
 	};
 
 	struct FrameTiming {
@@ -84,10 +85,27 @@ namespace {
 				continue;
 			}
 
-			const mage::RenderItem item{ object.mesh, object.material, object.transform.getMatrix(), object.flags };
+			const glm::mat4 world = object.transform.getMatrix();
+			const mage::RenderItem item{ object.mesh, object.material, world, object.flags };
 
 			if (!renderer.submit(item)) {
 				allAccepted = false;
+				continue;
+			}
+
+			if (scene.showObjectBounds) {
+				const auto localBounds = renderer.getMeshBounds(object.mesh);
+
+				if (!localBounds) {
+					allAccepted = false;
+					continue;
+				}
+
+				const mage::AABB worldBounds = localBounds->transformed(world);
+
+				if (!worldBounds.isValid() || !renderer.submitDebugBox(worldBounds, glm::vec3(0.35f, 0.95f, 0.55f))) {
+					allAccepted = false;
+				}
 			}
 		}
 
@@ -163,6 +181,7 @@ namespace {
 
 		ImGui::SeparatorText("Debug");
 		ImGui::Checkbox("Debug lines (box + line)", &scene.showDebugLines);
+		ImGui::Checkbox("Object bounds (world-space AABB)", &scene.showObjectBounds);
 
 		ImGui::SeparatorText("Input");
 		ImGui::Text("Mode: %s", uiMode ? "UI (cursor released)" : "Camera (cursor captured)");
