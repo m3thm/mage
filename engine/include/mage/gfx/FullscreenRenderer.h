@@ -20,7 +20,8 @@ namespace mage::gfx {
         void shutdown() noexcept;
 
         // Expects the destination framebuffer, viewport and GlState to be set.
-        void draw(const Framebuffer& source);
+        // Applies exposure, tone mapping and display encoding.
+        void draw(const Framebuffer& source, float exposure);
 
     private:
         ShaderProgram m_Shader;

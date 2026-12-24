@@ -54,6 +54,8 @@ namespace {
 		mage::AABB debugDemoBox;
 		bool showDebugLines = true;
 		bool showObjectBounds = true;
+
+		float exposure = 1.0f;
 	};
 
 	struct FrameTiming {
@@ -179,6 +181,9 @@ namespace {
 		ImGui::Checkbox("Point light", &scene.lights[pointLightIndex].enabled);
 		scene.objects[pointMarkerIndex].enabled = scene.lights[pointLightIndex].enabled;
 		ImGui::Checkbox("Flashlight", &scene.flashlightEnabled);
+
+		ImGui::SeparatorText("Presentation");
+		ImGui::SliderFloat("Exposure", &scene.exposure, 0.1f, 4.0f, "%.2f");
 
 		ImGui::SeparatorText("Debug");
 		ImGui::Checkbox("Debug lines (box + line)", &scene.showDebugLines);
@@ -470,6 +475,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 			view.farPlane = camera.getFarPlane();
 
 			view.timeSeconds = elapsedTime;
+			view.exposure = scene.exposure;
 
 			if (scene.flashlightEnabled) {
 				scene.flashlight.position = camera.getPosition();

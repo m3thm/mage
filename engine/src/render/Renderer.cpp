@@ -8,6 +8,7 @@
 #include <limits>
 #include <utility>
 #include <cmath>
+#include <array>
 #include <cassert>
 
 namespace mage {
@@ -689,6 +690,11 @@ namespace mage {
             return false;
         }
 
+        if (!std::isfinite(view.exposure) || view.exposure < 0.0f) {
+            Log::error("RenderView exposure must be finite and non-negative");
+            return false;
+        }
+
         m_View = view;
         m_Stats = {};
         m_GlState.resetFrameStats();
@@ -868,7 +874,7 @@ namespace mage {
         gfx::Framebuffer::bindDefault();
         gfx::setViewport(m_Width, m_Height);
 
-        m_Presentation.draw(m_SceneTarget);
+        m_Presentation.draw(m_SceneTarget, m_View.exposure);
 
         ++m_Stats.drawCalls;
         ++m_Stats.shaderBinds;

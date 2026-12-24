@@ -2,8 +2,8 @@
 #include <mage/core/Log.h>
 
 #include <glad/glad.h>
-
 #include <cassert>
+#include <cmath>
 
 namespace mage::gfx {
 
@@ -29,15 +29,30 @@ void main() {
 #version 330 core
 
 uniform sampler2D uSceneColor;
+uniform float uExposure;
 
 in vec2 vTextureCoordinate;
 
 out vec4 fragmentColor;
 
-void main() {
-    vec3 sceneColor = texture(uSceneColor, vTextureCoordinate).rgb;
+vec3 linearToSrgb(vec3 value) {
+    vec3 low = value * 12.92;
+    vec3 high = 1.055 * pow(max(value, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055;
 
-    fragmentColor = vec4(sceneColor, 1.0);
+    return mix(low, high, step(vec3(0.0031308), value));
+}
+
+void main() {
+    vec3 sceneColor = max(texture(uSceneColor, vTextureCoordinate).rgb, vec3(0.0));
+
+    vec3 exposedColor = sceneColor * uExposure;
+
+    // Reinhard tone mapping compresses [0, infinity) into [0, 1).
+    vec3 mappedColor = exposedColor / (exposedColor + vec3(1.0));
+
+    vec3 encodedColor = linearToSrgb(mappedColor);
+
+    fragmentColor = vec4(clamp(encodedColor, 0.0, 1.0), 1.0);
 }
 )GLSL";
 
@@ -106,15 +121,16 @@ void main() {
         m_Initialized = false;
     }
 
-    void FullscreenRenderer::draw(const Framebuffer& source) {
+    void FullscreenRenderer::draw(const Framebuffer& source, float exposure) {
         assert(m_Initialized);
 
-        if (!m_Initialized || !source.isValid()) {
+        if (!m_Initialized || !source.isValid() || !std::isfinite(exposure) || exposure < 0.0f) {
             Log::error("Cannot draw fullscreen presentation");
             return;
         }
 
         m_Shader.activate();
+        m_Shader.write("uExposure", exposure);
         source.bindColorTexture(0);
 
         glBindVertexArray(m_VertexArray);
