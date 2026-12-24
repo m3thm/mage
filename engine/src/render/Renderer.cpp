@@ -151,6 +151,15 @@ namespace mage {
                 shutdown();
                 return false;
             }
+
+            if (m_Width > 0 && m_Height > 0) {
+                if (!m_SceneTarget.create({ m_Width, m_Height })) {
+                    Log::error("Failed to create scene framebuffer");
+
+                    shutdown();
+                    return false;
+                }
+            }
         }
         catch (...) {
             shutdown();
@@ -168,6 +177,7 @@ namespace mage {
         m_Items.clear();
         m_Lights.clear();
         m_DebugLines.shutdown();
+        m_SceneTarget.release();
         m_FrameActive = false;
 
         m_FrameUniforms.release();
@@ -186,7 +196,7 @@ namespace mage {
         m_Meshes.clear();
 
         m_Initialized = false;
-        
+
         m_OpaqueQueue.clear();
 
         m_GlState.invalidate();
@@ -611,8 +621,31 @@ namespace mage {
     }
 
     void Renderer::onResize(int width, int height) {
+        if (m_FrameActive) {
+            assert(!m_FrameActive);
+            return;
+        }
+
+        if (width == m_Width && height == m_Height) {
+            return;
+        }
+
         m_Width = width;
         m_Height = height;
+
+        if (!m_Initialized) {
+            return;
+        }
+
+        m_SceneTarget.release();
+
+        if (width <= 0 || height <= 0) {
+            return;
+        }
+
+        if (!m_SceneTarget.create({ width, height })) {
+            Log::error("Failed to create scene framebuffer: ", width, " x ", height);
+        }
     }
 
     void Renderer::setWireframe(bool enabled) noexcept {
@@ -620,7 +653,9 @@ namespace mage {
     }
 
     bool Renderer::beginFrame(const RenderView& view) {
-        if (!m_Initialized || m_FrameActive || m_Width <= 0 || m_Height <= 0) {
+        if (!m_Initialized || m_FrameActive || m_Width <= 0 || m_Height <= 0 ||
+            !m_SceneTarget.isValid() || m_SceneTarget.getWidth() != m_Width ||
+            m_SceneTarget.getHeight() != m_Height) {
             return false;
         }
 
@@ -775,11 +810,18 @@ namespace mage {
         m_FrameUniforms.bindBase(FrameBinding);
         m_LightUniforms.bindBase(LightBinding);
 
-        gfx::clearFrame(m_GlState, m_Width, m_Height, 0.055f, 0.075f, 0.095f, 1.0f);
+        m_SceneTarget.bind();
+
+        gfx::clearFrame(m_GlState, m_SceneTarget.getWidth(), m_SceneTarget.getHeight(), 0.055f, 0.075f, 0.095f, 1.0f);
 
         m_GlState.setWireframe(m_Wireframe);
 
         executeQueue(m_OpaqueQueue);
+
+        // for now, copy the offscreen scene colour to the
+        // default framebuffer without tone mapping or gamma conversion.
+        // later we replace this with the fullscreen presentation pass.
+        m_SceneTarget.blitColorToDefault(m_Width, m_Height);
 
         if (!m_DebugLines.isEmpty()) {
             RenderState debugState;

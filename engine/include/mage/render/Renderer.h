@@ -13,6 +13,7 @@
 #include <mage/gfx/UniformBuffer.h>
 #include <mage/gfx/GlState.h>
 #include <mage/gfx/DebugLineRenderer.h>
+#include <mage/gfx/Framebuffer.h>
 
 #include <vector>
 #include <cstddef>
@@ -116,6 +117,7 @@ namespace mage {
 
         RendererStats m_Stats{};
         gfx::GlState m_GlState;
+        gfx::Framebuffer m_SceneTarget;
         gfx::DebugLineRenderer m_DebugLines;
     };
 

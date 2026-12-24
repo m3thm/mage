@@ -92,6 +92,9 @@ add_library(mage_engine STATIC
     
     include/mage/gfx/DebugLineRenderer.h
     src/gfx/DebugLineRenderer.cpp
+    
+    include/mage/gfx/Framebuffer.h
+    src/gfx/Framebuffer.cpp
 )
 
 target_include_directories(mage_engine PUBLIC
