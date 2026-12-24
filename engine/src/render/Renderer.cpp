@@ -3,6 +3,7 @@
 #include <mage/render/UniformData.h>
 #include <mage/gfx/FrameCommands.h>
 #include <mage/core/Frustum.h>
+#include <mage/core/Color.h>
 #include <algorithm>
 #include <limits>
 #include <utility>
@@ -67,13 +68,25 @@ namespace mage {
             };
         }
 
+        // Authored as display sRGB values; converted once for linear scene rendering.
+        const glm::vec3 sceneClearColor = color::srgbToLinear(glm::vec3(0.055f, 0.075f, 0.095f));
+        const glm::vec3 sceneAmbientColor = color::srgbToLinear(glm::vec3(0.075f, 0.085f, 0.10f));
+
+        constexpr std::array<TextureEncoding, slotIndex(TextureSlot::Count)> textureSlotEncodings = {
+            TextureEncoding::SRGB,   // BaseColor
+            TextureEncoding::Linear, // Normal
+            TextureEncoding::Linear, // MetallicRoughness
+            TextureEncoding::Linear, // Occlusion
+            TextureEncoding::SRGB    // Emissive
+        };
+
         mage::LightData packLights(const std::vector<mage::Light>& lights) {
             mage::LightData result{};
 
             result.countAndReserved[0] = static_cast<std::int32_t>(lights.size());
 
             // Temporary scene-wide ambient illumination.
-            result.ambient = { 0.075f, 0.085f, 0.10f, 0.0f };
+            result.ambient = { sceneAmbientColor.x, sceneAmbientColor.y, sceneAmbientColor.z, 0.0f };
 
             for (std::size_t i = 0; i < lights.size(); ++i) {
                 const mage::Light& light = lights[i];
@@ -374,6 +387,15 @@ namespace mage {
             Log::error("Material references invalid resources");
 
             return {};
+        }
+
+        for (std::size_t slot = 0; slot < resource.desc.textures.size(); ++slot) {
+            const auto* texture = m_Textures.get(resource.desc.textures[slot]);
+
+            if (!texture || texture->getEncoding() != textureSlotEncodings[slot]) {
+                Log::error("Material texture slot ", slot, " has the wrong colour encoding");
+                return {};
+            }
         }
 
         const MaterialData packed = packMaterial(resource.desc.params);
@@ -820,7 +842,15 @@ namespace mage {
 
         m_SceneTarget.bind();
 
-        gfx::clearFrame(m_GlState, m_SceneTarget.getWidth(), m_SceneTarget.getHeight(), 0.055f, 0.075f, 0.095f, 1.0f);
+        gfx::clearFrame(
+            m_GlState,
+            m_SceneTarget.getWidth(),
+            m_SceneTarget.getHeight(),
+            sceneClearColor.x,
+            sceneClearColor.y,
+            sceneClearColor.z,
+            1.0f
+        );
 
         m_GlState.setWireframe(m_Wireframe);
 

@@ -137,4 +137,20 @@ if(BUILD_TESTING)
         NAME mage_framebuffer_tests
         COMMAND mage_framebuffer_tests
     )
+
+        add_executable(mage_color_tests
+        tests/ColorTests.cpp
+    )
+
+    target_link_libraries(
+        mage_color_tests
+        PRIVATE mage_engine
+    )
+
+    mage_enable_warnings(mage_color_tests)
+
+    add_test(
+        NAME mage_color_tests
+        COMMAND mage_color_tests
+    )
 endif()

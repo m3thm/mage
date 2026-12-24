@@ -98,6 +98,8 @@ add_library(mage_engine STATIC
     
     include/mage/gfx/FullscreenRenderer.h
     src/gfx/FullscreenRenderer.cpp
+    
+    include/mage/core/Color.h
 )
 
 target_include_directories(mage_engine PUBLIC
