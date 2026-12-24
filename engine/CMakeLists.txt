@@ -95,6 +95,9 @@ add_library(mage_engine STATIC
     
     include/mage/gfx/Framebuffer.h
     src/gfx/Framebuffer.cpp
+    
+    include/mage/gfx/FullscreenRenderer.h
+    src/gfx/FullscreenRenderer.cpp
 )
 
 target_include_directories(mage_engine PUBLIC

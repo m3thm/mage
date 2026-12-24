@@ -152,6 +152,13 @@ namespace mage {
                 return false;
             }
 
+            if (!m_Presentation.init()) {
+                Log::error("Failed to initialize presentation renderer");
+
+                shutdown();
+                return false;
+            }
+
             if (m_Width > 0 && m_Height > 0) {
                 if (!m_SceneTarget.create({ m_Width, m_Height })) {
                     Log::error("Failed to create scene framebuffer");
@@ -177,6 +184,7 @@ namespace mage {
         m_Items.clear();
         m_Lights.clear();
         m_DebugLines.shutdown();
+        m_Presentation.shutdown();
         m_SceneTarget.release();
         m_FrameActive = false;
 
@@ -818,10 +826,22 @@ namespace mage {
 
         executeQueue(m_OpaqueQueue);
 
-        // for now, copy the offscreen scene colour to the
-        // default framebuffer without tone mapping or gamma conversion.
-        // later we replace this with the fullscreen presentation pass.
-        m_SceneTarget.blitColorToDefault(m_Width, m_Height);
+        RenderState presentationState;
+        presentationState.depthTest = false;
+        presentationState.depthWrite = false;
+        presentationState.cull = CullMode::None;
+        presentationState.blend = BlendMode::Opaque;
+
+        m_GlState.setWireframe(false);
+        m_GlState.apply(presentationState);
+
+        gfx::Framebuffer::bindDefault();
+        gfx::setViewport(m_Width, m_Height);
+
+        m_Presentation.draw(m_SceneTarget);
+
+        ++m_Stats.drawCalls;
+        ++m_Stats.shaderBinds;
 
         if (!m_DebugLines.isEmpty()) {
             RenderState debugState;

@@ -4,6 +4,8 @@
 
 namespace mage::gfx {
 
+    void setViewport(int width, int height);
+
     void clearFrame(GlState& state, int width, int height, float red, float green, float blue, float alpha);
 
 }

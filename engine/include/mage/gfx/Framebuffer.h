@@ -26,7 +26,7 @@ namespace mage::gfx {
         int getHeight() const noexcept;
 
         void bind() const;
-        void blitColorToDefault(int targetWidth, int targetHeight) const;
+        void bindColorTexture(unsigned int unit) const;
 
         static void bindDefault();
 

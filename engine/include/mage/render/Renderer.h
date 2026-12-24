@@ -14,6 +14,7 @@
 #include <mage/gfx/GlState.h>
 #include <mage/gfx/DebugLineRenderer.h>
 #include <mage/gfx/Framebuffer.h>
+#include <mage/gfx/FullscreenRenderer.h>
 
 #include <vector>
 #include <cstddef>
@@ -118,6 +119,7 @@ namespace mage {
         RendererStats m_Stats{};
         gfx::GlState m_GlState;
         gfx::Framebuffer m_SceneTarget;
+        gfx::FullscreenRenderer m_Presentation;
         gfx::DebugLineRenderer m_DebugLines;
     };
 

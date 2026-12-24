@@ -79,7 +79,7 @@ namespace mage::gfx {
         glBindFramebuffer(GL_FRAMEBUFFER, m_Framebuffer);
 
         glBindTexture(GL_TEXTURE_2D, m_ColorTexture);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, desc.width, desc.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, desc.width, desc.height, 0, GL_RGBA, GL_FLOAT, nullptr);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -175,21 +175,15 @@ namespace mage::gfx {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
     }
 
-    void Framebuffer::blitColorToDefault(int targetWidth, int targetHeight) const {
-        if (!isValid() || targetWidth <= 0 || targetHeight <= 0) {
-            Log::error("Invalid framebuffer blit request");
+    void Framebuffer::bindColorTexture(unsigned int unit) const {
+        constexpr unsigned int supportedUnits = 16;
+
+        if (!isValid() || unit >= supportedUnits) {
+            Log::error("Invalid framebuffer colour texture binding request");
             return;
         }
 
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, m_Framebuffer);
-        glReadBuffer(GL_COLOR_ATTACHMENT0);
-
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-        glDrawBuffer(GL_BACK);
-
-        glBlitFramebuffer(0, 0, m_Width, m_Height, 0, 0, targetWidth, targetHeight, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glActiveTexture(GL_TEXTURE0 + unit);
+        glBindTexture(GL_TEXTURE_2D, m_ColorTexture);
     }
-
 }

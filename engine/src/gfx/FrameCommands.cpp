@@ -3,6 +3,9 @@
 #include <glad/glad.h>
 
 namespace mage::gfx {
+    void setViewport(int width, int height) {
+        glViewport(0, 0, width, height);
+    }
 
     void clearFrame(GlState& state, int width, int height, float red, float green, float blue, float alpha) {
         glViewport(0, 0, width, height);
