@@ -1,11 +1,15 @@
 #include <mage/render/Renderer.h>
 #include <mage/core/Log.h>
 #include <mage/render/UniformData.h>
-#include <mage/gfx/FrameCommands.h>
 #include <mage/core/Frustum.h>
 #include <mage/core/Color.h>
+
+#include "RenderPass.h"
+#include "RenderPasses.h"
+
 #include <algorithm>
 #include <limits>
+#include <memory>
 #include <utility>
 #include <cmath>
 #include <array>
@@ -70,7 +74,6 @@ namespace mage {
         }
 
         // Authored as display sRGB values; converted once for linear scene rendering.
-        const glm::vec3 sceneClearColor = color::srgbToLinear(glm::vec3(0.055f, 0.075f, 0.095f));
         const glm::vec3 sceneAmbientColor = color::srgbToLinear(glm::vec3(0.075f, 0.085f, 0.10f));
 
         constexpr std::array<TextureEncoding, slotIndex(TextureSlot::Count)> textureSlotEncodings = {
@@ -120,33 +123,45 @@ namespace mage {
                 std::isfinite(value.z) &&
                 std::isfinite(value.w);
         }
+
+        template <typename Function>
+        class ScopeExit {
+        public:
+            explicit ScopeExit(Function function)
+                : m_Function(std::move(function)) {}
+
+            ~ScopeExit() {
+                m_Function();
+            }
+
+            ScopeExit(const ScopeExit&) = delete;
+            ScopeExit& operator=(const ScopeExit&) = delete;
+
+        private:
+            Function m_Function;
+        };
+
+        template <typename Function>
+        ScopeExit<Function> makeScopeExit(Function function) {
+            return ScopeExit<Function>(std::move(function));
+        }
     }
+
+    Renderer::Renderer() = default;
 
     Renderer::~Renderer() {
         shutdown();
     }
 
     bool Renderer::recreateTargets(int width, int height) {
-        m_SceneTarget.release();
-        m_ResolveTarget.release();
+        for (const auto& pass : m_Passes) {
+            if (!pass->resize(width, height)) {
+                Log::error("Failed to resize render pass targets");
 
-        if (width <= 0 || height <= 0) {
-            return true;
-        }
+                for (const auto& ownedPass : m_Passes) {
+                    ownedPass->releaseTargets();
+                }
 
-        if (!m_SceneTarget.create({ width, height, m_SampleCount })) {
-            Log::error(
-                "Failed to create scene framebuffer: ",
-                width, " x ", height,
-                " at ", m_SampleCount, " samples"
-            );
-            return false;
-        }
-
-        if (m_SampleCount > 1) {
-            if (!m_ResolveTarget.create({ width, height, 1 })) {
-                Log::error("Failed to create resolve framebuffer: ", width, " x ", height);
-                m_SceneTarget.release();
                 return false;
             }
         }
@@ -155,19 +170,13 @@ namespace mage {
     }
 
     bool Renderer::hasValidTargets() const noexcept {
-        if (!m_SceneTarget.isValid() ||
-            m_SceneTarget.getWidth() != m_Width ||
-            m_SceneTarget.getHeight() != m_Height) {
-            return false;
+        for (const auto& pass : m_Passes) {
+            if (!pass->hasValidTargets(m_Width, m_Height)) {
+                return false;
+            }
         }
 
-        if (!m_SceneTarget.isMultisampled()) {
-            return true;
-        }
-
-        return m_ResolveTarget.isValid() &&
-            m_ResolveTarget.getWidth() == m_Width &&
-            m_ResolveTarget.getHeight() == m_Height;
+        return true;
     }
 
     bool Renderer::init(int sampleCount) {
@@ -222,18 +231,19 @@ namespace mage {
                 return false;
             }
 
-            if (!m_Skybox.init()) {
-                Log::error("Failed to initialize skybox renderer");
+            m_Passes.push_back(std::make_unique<OpaquePass>(m_SampleCount));
+            m_OpaquePass = static_cast<OpaquePass*>(m_Passes.back().get());
 
-                shutdown();
-                return false;
-            }
+            m_Passes.push_back(std::make_unique<SkyboxPass>());
+            m_Passes.push_back(std::make_unique<TransparentPass>());
+            m_Passes.push_back(std::make_unique<PresentationPass>(m_SampleCount));
+            m_Passes.push_back(std::make_unique<DebugOverlayPass>(m_DebugLines));
 
-            if (!m_Presentation.init()) {
-                Log::error("Failed to initialize presentation renderer");
-
-                shutdown();
-                return false;
+            for (const auto& pass : m_Passes) {
+                if (!pass->init()) {
+                    shutdown();
+                    return false;
+                }
             }
 
             if (m_Width > 0 && m_Height > 0) {
@@ -258,13 +268,20 @@ namespace mage {
 
         m_Items.clear();
         m_Lights.clear();
+        m_OpaqueQueue.clear();
+        m_TransparentQueue.clear();
         m_SkyboxCubemap = {};
-        m_DebugLines.shutdown();
-        m_Skybox.shutdown();
-        m_Presentation.shutdown();
-        m_SceneTarget.release();
-        m_ResolveTarget.release();
         m_FrameActive = false;
+
+        for (const auto& pass : m_Passes) {
+            pass->shutdown();
+            pass->releaseTargets();
+        }
+
+        m_Passes.clear();
+        m_OpaquePass = nullptr;
+
+        m_DebugLines.shutdown();
 
         m_FrameUniforms.release();
         m_LightUniforms.release();
@@ -284,8 +301,6 @@ namespace mage {
         m_Meshes.clear();
 
         m_Initialized = false;
-
-        m_OpaqueQueue.clear();
 
         m_GlState.invalidate();
         m_GlState.resetFrameStats();
@@ -658,7 +673,7 @@ namespace mage {
         return true;
     }
 
-    void Renderer::executeQueue(const std::vector<DrawCommand>& queue, QueueKind kind) {
+    void Renderer::execute(const std::vector<DrawCommand>& queue, QueueKind kind, gfx::GlState& _state, RendererStats& stats) {
         ShaderHandle currentShader{};
         MaterialHandle currentMaterial{};
         MeshHandle currentMesh{};
@@ -703,20 +718,20 @@ namespace mage {
 
                 currentShader = material->desc.shader;
 
-                ++m_Stats.shaderBinds;
+                ++stats.shaderBinds;
             }
 
             // Apply the material only when it changes.
             if (item.material != currentMaterial) {
-                RenderState state = material->desc.state;
+                RenderState materialState = material->desc.state;
 
                 // The transparent pass never writes depth, so it cannot hide
                 // transparent fragments drawn later or geometry behind it.
                 if (kind == QueueKind::Transparent) {
-                    state.depthWrite = false;
+                    materialState.depthWrite = false;
                 }
 
-                m_GlState.apply(state);
+                _state.apply(materialState);
 
                 material->parameters.bindBase(MaterialBinding);
 
@@ -735,7 +750,7 @@ namespace mage {
 
                 currentMaterial = item.material;
 
-                ++m_Stats.materialBinds;
+                ++stats.materialBinds;
             }
 
             // Bind geometry only when the mesh changes.
@@ -744,10 +759,10 @@ namespace mage {
 
                 currentMesh = item.mesh;
 
-                ++m_Stats.meshBinds;
+                ++stats.meshBinds;
             }
 
-            m_GlState.setFrontFaceClockwise(mirrored);
+            _state.setFrontFaceClockwise(mirrored);
             // Transformation data belongs to this item,
             // even when every resource remains unchanged.
             shader->writeModel(item.world);
@@ -762,10 +777,10 @@ namespace mage {
 
                 mesh->drawBoundSubmesh(s);
 
-                ++m_Stats.drawCalls;
+                ++stats.drawCalls;
             }
 
-            ++m_Stats.renderedItems;
+            ++stats.renderedItems;
         }
     }
 
@@ -847,6 +862,7 @@ namespace mage {
         m_Items.clear();
         m_Lights.clear();
         m_OpaqueQueue.clear();
+        m_TransparentQueue.clear();
         m_DebugLines.clear();
         m_FrameActive = true;
 
@@ -964,13 +980,18 @@ namespace mage {
             return false;
         }
 
-        if (!buildQueues()) {
-            m_OpaqueQueue.clear();
+        const auto cleanup = makeScopeExit([this]() noexcept {
             m_Items.clear();
             m_Lights.clear();
+            m_OpaqueQueue.clear();
+            m_TransparentQueue.clear();
             m_DebugLines.clear();
+            ShaderProgram::deactivate();
             m_FrameActive = false;
+            });
+        (void)cleanup;
 
+        if (!buildQueues()) {
             return false;
         }
 
@@ -979,122 +1000,34 @@ namespace mage {
 
         if (!m_FrameUniforms.upload(&frame, sizeof(frame)) || !m_LightUniforms.upload(&lighting, sizeof(lighting))) {
             Log::error("Failed to upload frame uniform data");
-
-            m_Items.clear();
-            m_Lights.clear();
-            m_OpaqueQueue.clear();
-            m_DebugLines.clear();
-            m_FrameActive = false;
-
             return false;
         }
 
         m_FrameUniforms.bindBase(FrameBinding);
         m_LightUniforms.bindBase(LightBinding);
 
-        m_SceneTarget.bind();
+        const GpuCubemap* skybox = m_Cubemaps.get(m_SkyboxCubemap);
 
-        gfx::clearFrame(
+        PassContext context{
+            m_View,
+            m_OpaqueQueue,
+            m_TransparentQueue,
+            m_OpaquePass->sceneTarget(),
             m_GlState,
-            m_SceneTarget.getWidth(),
-            m_SceneTarget.getHeight(),
-            sceneClearColor.x,
-            sceneClearColor.y,
-            sceneClearColor.z,
-            1.0f
-        );
+            m_Stats,
+            static_cast<QueueExecutor&>(*this),
+            skybox,
+            m_Wireframe
+        };
 
-        m_GlState.setWireframe(m_Wireframe);
-
-        executeQueue(m_OpaqueQueue, QueueKind::Opaque);
-
-        if (const auto* skybox = m_Cubemaps.get(m_SkyboxCubemap); skybox != nullptr) {
-            RenderState skyboxState;
-            skyboxState.depthTest = true;
-            skyboxState.depthWrite = false;
-            skyboxState.depthFunction = DepthFunction::LessEqual;
-            skyboxState.cull = CullMode::Back;
-            skyboxState.blend = BlendMode::Opaque;
-
-            m_GlState.setWireframe(false);
-            m_GlState.setFrontFaceClockwise(false);
-            m_GlState.apply(skyboxState);
-
-            const glm::mat4 rotationOnlyView(glm::mat3(m_View.view));
-            const glm::mat4 skyboxViewProjection = m_View.projection * rotationOnlyView;
-
-            m_Skybox.draw(*skybox, skyboxViewProjection);
-
-            ++m_Stats.drawCalls;
-            ++m_Stats.shaderBinds;
-        }
-
-        if (!m_TransparentQueue.empty()) {
-            executeQueue(m_TransparentQueue, QueueKind::Transparent);
-        }
-
-        const gfx::Framebuffer* presentationSource = &m_SceneTarget;
-
-        if (m_SceneTarget.isMultisampled()) {
-            if (!m_SceneTarget.resolveColorTo(m_ResolveTarget)) {
-                Log::error("Failed to resolve MSAA scene target");
-
-                m_Items.clear();
-                m_Lights.clear();
-                m_OpaqueQueue.clear();
-                m_DebugLines.clear();
-                m_FrameActive = false;
-
+        for (const auto& pass : m_Passes) {
+            if (!pass->execute(context)) {
                 return false;
             }
-
-            presentationSource = &m_ResolveTarget;
-        }
-
-        RenderState presentationState;
-        presentationState.depthTest = false;
-        presentationState.depthWrite = false;
-        presentationState.cull = CullMode::None;
-        presentationState.blend = BlendMode::Opaque;
-
-        m_GlState.setWireframe(false);
-        m_GlState.apply(presentationState);
-
-        gfx::Framebuffer::bindDefault();
-        gfx::setViewport(m_Width, m_Height);
-
-        m_Presentation.draw(*presentationSource, m_View.exposure);
-
-        ++m_Stats.drawCalls;
-        ++m_Stats.shaderBinds;
-
-        if (!m_DebugLines.isEmpty()) {
-            RenderState debugState;
-            debugState.depthTest = false;
-            debugState.depthWrite = false;
-            debugState.cull = CullMode::None;
-            debugState.blend = BlendMode::Opaque;
-
-            m_GlState.apply(debugState);
-
-            m_DebugLines.draw(m_View.projection * m_View.view);
-
-            ++m_Stats.drawCalls;
-            ++m_Stats.shaderBinds;
         }
 
         m_Stats.skippedItems = m_Stats.submittedItems - m_Stats.frustumCulled - m_Stats.renderedItems;
-
         m_Stats.stateChanges = m_GlState.getChangeCount();
-
-        ShaderProgram::deactivate();
-
-        m_Items.clear();
-        m_Lights.clear();
-        m_OpaqueQueue.clear();
-        m_DebugLines.clear();
-
-        m_FrameActive = false;
 
         return true;
     }
