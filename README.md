@@ -4,7 +4,7 @@
 
 A lightweight, cross-platform OpenGL renderer written in C++17. Mage is a personal, learning-driven project that began with [LearnOpenGL](https://learnopengl.com/) and is evolving into an independent rendering framework, with the aim of becoming the foundation of a game engine.
 
-![Mage viewport](.github/images/mage-screenshot-0.7.0.png)
+![Mage viewport](.github/images/mage-screenshot-0.8.0.png)
 
 ## Features
 
@@ -12,13 +12,15 @@ A lightweight, cross-platform OpenGL renderer written in C++17. Mage is a person
 - **HDR pipeline:** RGBA16F linear scene target with exposure, Reinhard tone mapping and exact linear-to-sRGB display encoding in the presentation pass.
 - **Colour management:** sRGB colour textures are decoded by the sampler, material and light colour inputs are linearized before lighting, and data textures remain linear.
 - **Anti-aliasing:** optional multisampled HDR target with validated sample counts, colour resolve into a single-sample target and resize-safe recreation; the sandbox requests 4x MSAA.
-- **Materials:** shader handles, fixed render state, texture slots, base-colour textures, emissive colour and Phong surface parameters.
-- **Resources:** renderer-owned GPU resources, move-only RAII wrappers and typed generational handles.
+- **Skyboxes:** six-face cubemap loading and renderer-owned GPU cubemaps, with a seamless skybox pass after opaque geometry using a less-or-equal depth test, depth writes disabled and rotation-only view coordinates. The sandbox generates its sky procedurally.
+- **Transparency:** transparent queue sorted back to front with 64-bit depth-inverted sort keys, alpha blending in the linear HDR target and depth writes disabled during the pass. Alpha-tested materials are not supported yet.
+- **Materials:** shader handles, fixed render state including alpha blending, texture slots, base-colour textures, emissive colour and Phong surface parameters.
+- **Resources:** renderer-owned GPU resources for meshes, textures, cubemaps and shaders, move-only RAII wrappers and typed generational handles.
 - **Uniform buffers:** separate frame, lighting and material data, with per-draw model and normal matrices.
-- **Geometry:** indexed procedural meshes, submesh ranges and local bounding boxes.
+- **Geometry:** indexed procedural meshes including cube and quad builders, submesh ranges and local bounding boxes.
 - **Architecture:** static engine library (`mage_engine`) with a separate sandbox, input, timing, fly camera and OpenGL diagnostics.
-- **Render queues:** 64-bit opaque sort keys and resource-aware queue execution.
-- **State management:** cached OpenGL render state, back-face culling and mirrored-transform handling.
+- **Render queues:** 64-bit opaque and transparent sort keys and resource-aware queue execution.
+- **State management:** cached OpenGL render state, back-face culling, blend-mode tracking and mirrored-transform handling.
 - **Visibility:** world-space bounding boxes and conservative camera frustum culling.
 - **Developer tools:** Dear ImGui 1.93.1 diagnostics panel with wall-clock frame timing, renderer statistics, light toggles, an exposure slider and UI/camera input modes.
 - **Debug rendering:** world-space debug lines and wire boxes, including optional object bounding-box visualization, drawn on the default framebuffer after HDR presentation.
@@ -97,7 +99,7 @@ Camera movement and the F1/F2/L shortcuts apply only in camera mode. Press F3 to
 - [x] Render queues, state caching and frustum culling
 - [x] Dear ImGui and diagnostics
 - [x] Framebuffers, HDR, colour management, tone mapping and MSAA
-- [ ] Skyboxes, transparency and shadow mapping
+- [x] Skyboxes, transparency and shadow mapping
 - [ ] glTF loading and normal mapping
 - [ ] PBR and image-based lighting
 
