@@ -24,7 +24,13 @@
 
 namespace mage {
     class RenderPass;
+    class ShadowPass;
     class OpaquePass;
+
+    struct ShadowSettings {
+        float depthBias = 0.0012f;
+        float normalBias = 0.02f;
+    };
 
     struct RendererStats {
         std::size_t submittedItems = 0;
@@ -84,6 +90,13 @@ namespace mage {
         // Selects the cubemap drawn behind opaque geometry. An invalid handle clears it.
         bool setSkybox(CubemapHandle cubemap);
 
+        // Shader-side shadow bias. Polygon offset is fixed in ShadowPass.
+        bool setShadowSettings(const ShadowSettings& settings);
+
+        ShadowSettings getShadowSettings() const noexcept {
+            return m_ShadowSettings;
+        }
+
         bool beginFrame(const RenderView& view);
         bool submitLight(const Light& light);
         bool submit(const RenderItem& item);
@@ -116,10 +129,19 @@ namespace mage {
         std::vector<RenderItem> m_Items;
         std::vector<DrawCommand> m_OpaqueQueue;
         std::vector<DrawCommand> m_TransparentQueue;
+        std::vector<DrawCommand> m_ShadowQueue;
         std::vector<Light> m_Lights;
 
+        ShadowSettings m_ShadowSettings{};
+        int m_ShadowLightIndex = -1;
+        glm::mat4 m_ShadowViewProjection{ 1.0f };
+
+        ShaderProgram m_ShadowShader;
+
+        bool prepareShadow();
         bool buildQueues();
-        void execute(const std::vector<DrawCommand>&queue, QueueKind kind, gfx::GlState & state, RendererStats & stats) override;
+        void execute(const std::vector<DrawCommand>& queue, QueueKind kind, gfx::GlState& state, RendererStats& stats) override;
+        void executeShadowQueue(const std::vector<DrawCommand>& queue, gfx::GlState& state, RendererStats& stats);
         bool recreateTargets(int width, int height);
         bool hasValidTargets() const noexcept;
 
@@ -136,7 +158,8 @@ namespace mage {
 
         // Fixed execution order. The passes own their own render targets.
         std::vector<std::unique_ptr<RenderPass>> m_Passes;
-        OpaquePass * m_OpaquePass = nullptr;
+        ShadowPass* m_ShadowPass = nullptr;
+        OpaquePass* m_OpaquePass = nullptr;
 
         gfx::DebugLineRenderer m_DebugLines;
     };

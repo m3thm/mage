@@ -36,11 +36,19 @@ int main() {
 
     expect(defaults.width == 0 && defaults.height == 0, "Default framebuffer descriptor dimensions are zero");
     expect(defaults.samples == 1, "Default framebuffer descriptor is single-sampled");
+    expect(defaults.layout == FramebufferLayout::ColorAndDepth, "Default framebuffer layout has colour and depth");
 
     expect(!framebuffer.create({ 100, 100, 0 }), "Zero sample count rejected");
     expect(!framebuffer.create({ 100, 100, -1 }), "Negative sample count rejected");
     expect(!framebuffer.isValid(), "Failed sample-count creation leaves wrapper invalid");
     expect(framebuffer.getSampleCount() == 0, "Invalid wrapper reports zero samples");
+
+    expect(
+        !framebuffer.create({ 100, 100, 4, FramebufferLayout::DepthOnly }),
+        "Multisampled depth-only framebuffer rejected"
+    );
+    expect(!framebuffer.isValid(), "Failed depth-only creation leaves wrapper invalid");
+    expect(!framebuffer.isDepthOnly(), "Invalid wrapper is not depth-only");
 
     Framebuffer moved(std::move(framebuffer));
 

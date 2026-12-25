@@ -17,4 +17,14 @@ namespace mage::gfx {
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     }
 
+    void clearDepth(GlState& state, int width, int height, float depth) {
+        glViewport(0, 0, width, height);
+
+        glClearDepth(static_cast<GLdouble>(depth));
+
+        state.setDepthWrite(true);
+
+        glClear(GL_DEPTH_BUFFER_BIT);
+    }
+
 }

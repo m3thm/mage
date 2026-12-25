@@ -13,6 +13,7 @@ namespace mage {
     }
 
     enum class QueueKind {
+        Shadow,
         Opaque,
         Transparent
     };

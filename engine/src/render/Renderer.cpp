@@ -7,6 +7,8 @@
 #include "RenderPass.h"
 #include "RenderPasses.h"
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <algorithm>
 #include <limits>
 #include <memory>
@@ -73,6 +75,52 @@ namespace mage {
             };
         }
 
+        constexpr float directionalShadowHalfExtent = 12.0f;
+        constexpr float directionalShadowDistance = 32.0f;
+        constexpr float directionalShadowNear = 1.0f;
+        constexpr float directionalShadowFar = 64.0f;
+
+        constexpr const char* shadowVertexSource = R"GLSL(
+#version 330 core
+
+layout(location = 0) in vec3 vertexPosition;
+
+const int MaxLights = 8;
+
+struct LightRecord {
+    vec4 position;
+    vec4 rayDirection;
+    vec4 radiance;
+    ivec4 typeAndReserved;
+
+    vec4 falloff;
+};
+
+layout(std140) uniform LightData {
+    ivec4 countAndReserved;
+    vec4 ambient;
+    LightRecord lights[MaxLights];
+    mat4 shadowViewProjection;
+    vec4 shadowParameters;
+} lighting;
+
+uniform mat4 uModel;
+
+void main() {
+    gl_Position = lighting.shadowViewProjection * uModel * vec4(vertexPosition, 1.0);
+}
+)GLSL";
+
+        constexpr const char* shadowFragmentSource = R"GLSL(
+#version 330 core
+
+out vec4 fragmentColor;
+
+void main() {
+    fragmentColor = vec4(1.0);
+}
+)GLSL";
+
         // Authored as display sRGB values; converted once for linear scene rendering.
         const glm::vec3 sceneAmbientColor = color::srgbToLinear(glm::vec3(0.075f, 0.085f, 0.10f));
 
@@ -84,10 +132,15 @@ namespace mage {
             TextureEncoding::SRGB    // Emissive
         };
 
-        mage::LightData packLights(const std::vector<mage::Light>& lights) {
+        mage::LightData packLights(
+            const std::vector<mage::Light>& lights,
+            int shadowLightIndex,
+            const glm::mat4& shadowViewProjection,
+            const mage::ShadowSettings& shadowSettings) {
             mage::LightData result{};
 
             result.countAndReserved[0] = static_cast<std::int32_t>(lights.size());
+            result.countAndReserved[1] = shadowLightIndex;
 
             // Temporary scene-wide ambient illumination.
             result.ambient = { sceneAmbientColor.x, sceneAmbientColor.y, sceneAmbientColor.z, 0.0f };
@@ -112,7 +165,13 @@ namespace mage {
                 }
             }
 
-            result.shadowViewProjection = packMatrix(glm::mat4(1.0f));
+            result.shadowViewProjection = packMatrix(shadowViewProjection);
+            result.shadowParameters = {
+                shadowSettings.depthBias,
+                shadowSettings.normalBias,
+                0.0f,
+                0.0f
+            };
 
             return result;
         }
@@ -231,6 +290,20 @@ namespace mage {
                 return false;
             }
 
+            m_ShadowShader = ShaderProgram::fromSources(shadowVertexSource, shadowFragmentSource);
+
+            if (!m_ShadowShader.isValid() ||
+                !m_ShadowShader.connectUniformBlock("LightData", LightBinding, sizeof(LightData)) ||
+                !m_ShadowShader.hasModelMatrix()) {
+                Log::error("Failed to initialize shadow depth shader");
+
+                shutdown();
+                return false;
+            }
+
+            m_Passes.push_back(std::make_unique<ShadowPass>());
+            m_ShadowPass = static_cast<ShadowPass*>(m_Passes.back().get());
+
             m_Passes.push_back(std::make_unique<OpaquePass>(m_SampleCount));
             m_OpaquePass = static_cast<OpaquePass*>(m_Passes.back().get());
 
@@ -279,9 +352,15 @@ namespace mage {
         }
 
         m_Passes.clear();
+        m_ShadowPass = nullptr;
         m_OpaquePass = nullptr;
 
         m_DebugLines.shutdown();
+        m_ShadowShader = ShaderProgram{};
+
+        m_ShadowLightIndex = -1;
+        m_ShadowViewProjection = glm::mat4(1.0f);
+        m_ShadowSettings = {};
 
         m_FrameUniforms.release();
         m_LightUniforms.release();
@@ -376,7 +455,9 @@ namespace mage {
             return {};
         }
 
-        if (resource.hasUniformBlock("LightData")) {
+        const bool usesLighting = resource.hasUniformBlock("LightData");
+
+        if (usesLighting) {
             if (!resource.connectUniformBlock("LightData", LightBinding, sizeof(LightData)) || !resource.hasNormalMatrix()) {
                 Log::error("Invalid lighting shader interface");
 
@@ -386,6 +467,11 @@ namespace mage {
 
         resource.activate();
         resource.write("uBaseColorMap", static_cast<int>(slotIndex(TextureSlot::BaseColor)));
+
+        if (usesLighting) {
+            resource.write("uShadowMap", static_cast<int>(ShadowMapTextureUnit));
+        }
+
         ShaderProgram::deactivate();
 
         return m_Shaders.add(std::move(resource));
@@ -492,6 +578,12 @@ namespace mage {
             return {};
         }
 
+        if (!std::isfinite(desc.state.polygonOffsetFactor) || !std::isfinite(desc.state.polygonOffsetUnits)) {
+            Log::error("Invalid material polygon offset");
+
+            return {};
+        }
+
         Material resource{ desc,{} };
 
         for (std::size_t i = 0; i < resource.desc.textures.size(); ++i) {
@@ -578,9 +670,53 @@ namespace mage {
         return true;
     }
 
+    bool Renderer::prepareShadow() {
+        m_ShadowLightIndex = -1;
+        m_ShadowViewProjection = glm::mat4(1.0f);
+
+        for (std::size_t i = 0; i < m_Lights.size(); ++i) {
+            const Light& light = m_Lights[i];
+
+            if (light.type == LightType::Directional && light.castsShadows) {
+                m_ShadowLightIndex = static_cast<int>(i);
+                break;
+            }
+        }
+
+        if (m_ShadowLightIndex < 0) {
+            return true;
+        }
+
+        const Light& light = m_Lights[static_cast<std::size_t>(m_ShadowLightIndex)];
+        const glm::vec3 focus(0.0f);
+        const glm::vec3 toLight = -light.rayDirection;
+
+        glm::vec3 up(0.0f, 1.0f, 0.0f);
+
+        if (std::abs(glm::dot(toLight, up)) > 0.99f) {
+            up = glm::vec3(0.0f, 0.0f, 1.0f);
+        }
+
+        const glm::mat4 lightView = glm::lookAt(focus + toLight * directionalShadowDistance, focus, up);
+
+        const glm::mat4 lightProjection = glm::ortho(
+            -directionalShadowHalfExtent,
+            directionalShadowHalfExtent,
+            -directionalShadowHalfExtent,
+            directionalShadowHalfExtent,
+            directionalShadowNear,
+            directionalShadowFar
+        );
+
+        m_ShadowViewProjection = lightProjection * lightView;
+
+        return true;
+    }
+
     bool Renderer::buildQueues() {
         m_OpaqueQueue.clear();
         m_TransparentQueue.clear();
+        m_ShadowQueue.clear();
 
         if (m_Items.size() > std::numeric_limits<std::uint32_t>::max()) {
             Log::error("Too many submitted render items");
@@ -594,8 +730,20 @@ namespace mage {
             return false;
         }
 
+        std::optional<Frustum> shadowFrustum;
+
+        if (m_ShadowLightIndex >= 0) {
+            shadowFrustum = Frustum::fromViewProjection(m_ShadowViewProjection);
+
+            if (!shadowFrustum) {
+                Log::error("Failed to extract directional shadow frustum");
+                return false;
+            }
+        }
+
         m_OpaqueQueue.reserve(m_Items.size());
         m_TransparentQueue.reserve(m_Items.size());
+        m_ShadowQueue.reserve(m_Items.size());
 
         bool canSortOpaque = true;
 
@@ -626,6 +774,20 @@ namespace mage {
             if (!frustum->mayIntersect(worldBounds)) {
                 ++m_Stats.frustumCulled;
                 continue;
+            }
+
+            if (shadowFrustum && !transparent &&
+                (item.flags & RenderFlags::CastsShadow) != 0 &&
+                shadowFrustum->mayIntersect(worldBounds)) {
+
+                const auto shadowKey = makeShadowSortKey(item.mesh);
+
+                if (!shadowKey.has_value()) {
+                    Log::error("Failed to construct shadow sort key");
+                    return false;
+                }
+
+                m_ShadowQueue.push_back({ *shadowKey, static_cast<std::uint32_t>(i) });
             }
 
             const glm::vec4 worldCenter(worldBounds.center(), 1.0f);
@@ -667,13 +829,52 @@ namespace mage {
         }
 
         std::sort(m_TransparentQueue.begin(), m_TransparentQueue.end(), byKeyThenSubmission);
+        std::sort(m_ShadowQueue.begin(), m_ShadowQueue.end(), byKeyThenSubmission);
 
         m_Stats.queuedItems = m_OpaqueQueue.size() + m_TransparentQueue.size();
 
         return true;
     }
 
-    void Renderer::execute(const std::vector<DrawCommand>& queue, QueueKind kind, gfx::GlState& _state, RendererStats& stats) {
+    void Renderer::executeShadowQueue(const std::vector<DrawCommand>& queue, gfx::GlState&, RendererStats& stats) {
+        bool shaderActive = false;
+        MeshHandle currentMesh{};
+
+        for (const DrawCommand& command : queue) {
+            const RenderItem& item = m_Items[command.itemIndex];
+            const auto* mesh = m_Meshes.get(item.mesh);
+
+            if (!mesh) {
+                continue;
+            }
+
+            if (!shaderActive) {
+                m_ShadowShader.activate();
+                shaderActive = true;
+                ++stats.shaderBinds;
+            }
+
+            if (item.mesh != currentMesh) {
+                mesh->bind();
+                currentMesh = item.mesh;
+                ++stats.meshBinds;
+            }
+
+            m_ShadowShader.writeModel(item.world);
+
+            for (std::size_t s = 0; s < mesh->getSubmeshes().size(); ++s) {
+                mesh->drawBoundSubmesh(s);
+                ++stats.drawCalls;
+            }
+        }
+    }
+
+    void Renderer::execute(const std::vector<DrawCommand>& queue, QueueKind kind, gfx::GlState& state, RendererStats& stats) {
+        if (kind == QueueKind::Shadow) {
+            executeShadowQueue(queue, state, stats);
+            return;
+        }
+
         ShaderHandle currentShader{};
         MaterialHandle currentMaterial{};
         MeshHandle currentMesh{};
@@ -731,7 +932,7 @@ namespace mage {
                     materialState.depthWrite = false;
                 }
 
-                _state.apply(materialState);
+                state.apply(materialState);
 
                 material->parameters.bindBase(MaterialBinding);
 
@@ -762,7 +963,7 @@ namespace mage {
                 ++stats.meshBinds;
             }
 
-            _state.setFrontFaceClockwise(mirrored);
+            state.setFrontFaceClockwise(mirrored);
             // Transformation data belongs to this item,
             // even when every resource remains unchanged.
             shader->writeModel(item.world);
@@ -846,6 +1047,19 @@ namespace mage {
         return true;
     }
 
+    bool Renderer::setShadowSettings(const ShadowSettings& settings) {
+        if (!std::isfinite(settings.depthBias) || settings.depthBias < 0.0f ||
+            !std::isfinite(settings.normalBias) || settings.normalBias < 0.0f) {
+
+            Log::error("Shadow bias settings must be finite and non-negative");
+            return false;
+        }
+
+        m_ShadowSettings = settings;
+
+        return true;
+    }
+
     bool Renderer::beginFrame(const RenderView& view) {
         if (!m_Initialized || m_FrameActive || m_Width <= 0 || m_Height <= 0 || !hasValidTargets()) {
             return false;
@@ -863,7 +1077,10 @@ namespace mage {
         m_Lights.clear();
         m_OpaqueQueue.clear();
         m_TransparentQueue.clear();
+        m_ShadowQueue.clear();
         m_DebugLines.clear();
+        m_ShadowLightIndex = -1;
+        m_ShadowViewProjection = glm::mat4(1.0f);
         m_FrameActive = true;
 
         return true;
@@ -871,6 +1088,11 @@ namespace mage {
 
     bool Renderer::submitLight(const Light& light) {
         if (!m_FrameActive || m_Lights.size() >= MaxLights) {
+            return false;
+        }
+
+        if (light.castsShadows && light.type != LightType::Directional) {
+            Log::error("Only directional lights can cast shadows");
             return false;
         }
 
@@ -985,18 +1207,26 @@ namespace mage {
             m_Lights.clear();
             m_OpaqueQueue.clear();
             m_TransparentQueue.clear();
+            m_ShadowQueue.clear();
             m_DebugLines.clear();
+            m_ShadowLightIndex = -1;
+            m_ShadowViewProjection = glm::mat4(1.0f);
             ShaderProgram::deactivate();
             m_FrameActive = false;
             });
         (void)cleanup;
 
-        if (!buildQueues()) {
+        if (!prepareShadow() || !buildQueues()) {
             return false;
         }
 
         const FrameData frame = packFrame(m_View);
-        const LightData lighting = packLights(m_Lights);
+        const LightData lighting = packLights(
+            m_Lights,
+            m_ShadowLightIndex,
+            m_ShadowViewProjection,
+            m_ShadowSettings
+        );
 
         if (!m_FrameUniforms.upload(&frame, sizeof(frame)) || !m_LightUniforms.upload(&lighting, sizeof(lighting))) {
             Log::error("Failed to upload frame uniform data");
@@ -1007,17 +1237,22 @@ namespace mage {
         m_LightUniforms.bindBase(LightBinding);
 
         const GpuCubemap* skybox = m_Cubemaps.get(m_SkyboxCubemap);
+        const bool shadowsEnabled = m_ShadowLightIndex >= 0;
+        const gfx::Framebuffer* shadowMap = shadowsEnabled ? &m_ShadowPass->shadowMap() : nullptr;
 
         PassContext context{
             m_View,
             m_OpaqueQueue,
             m_TransparentQueue,
+            m_ShadowQueue,
             m_OpaquePass->sceneTarget(),
+            shadowMap,
             m_GlState,
             m_Stats,
             static_cast<QueueExecutor&>(*this),
             skybox,
-            m_Wireframe
+            m_Wireframe,
+            shadowsEnabled
         };
 
         for (const auto& pass : m_Passes) {

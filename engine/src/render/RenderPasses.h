@@ -8,6 +8,23 @@
 #include <mage/gfx/SkyboxRenderer.h>
 
 namespace mage {
+    class ShadowPass final : public RenderPass {
+    public:
+        bool resize(int width, int height) override;
+        bool hasValidTargets(int width, int height) const noexcept override;
+        void releaseTargets() noexcept override;
+
+        bool execute(PassContext& context) override;
+
+        const gfx::Framebuffer& shadowMap() const noexcept {
+            return m_ShadowTarget;
+        }
+
+    private:
+        static constexpr int MapResolution = 2048;
+
+        gfx::Framebuffer m_ShadowTarget;
+    };
 
     class OpaquePass final : public RenderPass {
     public:

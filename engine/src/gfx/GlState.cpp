@@ -30,6 +30,7 @@ namespace mage::gfx {
         m_SeamlessCubemaps.reset();
 
         m_Blend.reset();
+        m_PolygonOffset.reset();
     }
 
     void GlState::setDepthWrite(bool enabled) {
@@ -134,6 +135,26 @@ namespace mage::gfx {
             }
         );
     }
+    
+    void GlState::setPolygonOffset(bool enabled, float factor, float units) {
+        const PolygonOffsetState requested{
+            enabled,
+            enabled ? factor : 0.0f,
+            enabled ? units : 0.0f
+        };
+
+        updateCached(m_PolygonOffset, requested, m_Changes,
+            [](const PolygonOffsetState& value) {
+                if (value.enabled) {
+                    glEnable(GL_POLYGON_OFFSET_FILL);
+                    glPolygonOffset(value.factor, value.units);
+                }
+                else {
+                    glDisable(GL_POLYGON_OFFSET_FILL);
+                }
+            }
+        );
+    }
 
     void GlState::apply(const RenderState& state) {
         updateCached(m_DepthTest, state.depthTest, m_Changes,
@@ -152,5 +173,7 @@ namespace mage::gfx {
         setDepthWrite(state.depthWrite);
         setCullMode(state.cull);
         setBlendMode(state.blend);
+        setPolygonOffset(state.polygonOffset, state.polygonOffsetFactor, state.polygonOffsetUnits
+        );
     }
 }

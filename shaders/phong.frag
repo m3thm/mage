@@ -27,6 +27,7 @@ layout(std140) uniform LightData {
     vec4 ambient;
     LightRecord lights[MaxLights];
     mat4 shadowViewProjection;
+    vec4 shadowParameters;
 } lighting;
 
 layout(std140) uniform MaterialData {
@@ -36,6 +37,7 @@ layout(std140) uniform MaterialData {
 } material;
 
 uniform sampler2D uBaseColorMap;
+uniform sampler2D uShadowMap;
 
 in vec3 surfacePosition;
 in vec3 surfaceNormal;
@@ -67,6 +69,40 @@ vec3 surfaceResponse(vec3 towardSource, vec3 normal, vec3 observer, vec3 baseCol
     float highlight = material.surface.x * pow(alignment, material.surface.y);
 
     return baseColor * facing + vec3(highlight);
+}
+
+float shadowVisibility(vec3 position, vec3 normal, vec3 towardLight) {
+    float normalBias = lighting.shadowParameters.y;
+
+    vec4 lightSpace = lighting.shadowViewProjection * vec4(position + normal * normalBias, 1.0);
+    vec3 coordinates = (lightSpace.xyz / lightSpace.w) * 0.5 + 0.5;
+
+    if (coordinates.x < 0.0 || coordinates.x > 1.0 ||
+        coordinates.y < 0.0 || coordinates.y > 1.0 ||
+        coordinates.z < 0.0 || coordinates.z > 1.0) {
+        return 1.0;
+    }
+
+    float facing = clamp(dot(normal, towardLight), 0.0, 1.0);
+    float configuredDepthBias = lighting.shadowParameters.x;
+    float depthBias = max(configuredDepthBias * (1.0 - facing), configuredDepthBias * 0.25);
+    float comparisonDepth = coordinates.z - depthBias;
+
+    vec2 texelSize = 1.0 / vec2(textureSize(uShadowMap, 0));
+    float visibility = 0.0;
+
+    for (int x = -1; x <= 1; ++x) {
+        for (int y = -1; y <= 1; ++y) {
+            float nearestDepth = texture(
+                uShadowMap,
+                coordinates.xy + vec2(float(x), float(y)) * texelSize
+            ).r;
+
+            visibility += comparisonDepth <= nearestDepth ? 1.0 : 0.0;
+        }
+    }
+
+    return visibility / 9.0;
 }
 
 vec3 evaluateLight(LightRecord source, vec3 point, vec3 normal, vec3 observer, vec3 baseColor) {
@@ -125,11 +161,19 @@ void main() {
     vec3 appearance = baseColor * lighting.ambient.rgb + material.emissive.rgb;
 
     int count = clamp(lighting.countAndReserved.x, 0, MaxLights);
+    int shadowLightIndex = lighting.countAndReserved.y;
 
     for (int i = 0; i < count; ++i) {
         LightRecord source = lighting.lights[i];
-        appearance += evaluateLight(source, surfacePosition, normal, observer, baseColor);
+
+        vec3 contribution = evaluateLight(source, surfacePosition, normal, observer, baseColor);
+
+        if (i == shadowLightIndex && source.typeAndReserved.x == DirectionalKind) {
+            contribution *= shadowVisibility(surfacePosition, normal, -source.rayDirection.xyz);
+        }
+
+        appearance += contribution;
     }
 
-        fragmentColor = vec4(appearance, alpha);
+    fragmentColor = vec4(appearance, alpha);
 }

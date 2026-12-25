@@ -20,12 +20,15 @@ namespace mage {
         const RenderView& view;
         const std::vector<DrawCommand>& opaqueQueue;
         const std::vector<DrawCommand>& transparentQueue;
+        const std::vector<DrawCommand>& shadowQueue;
         gfx::Framebuffer& sceneColor;
+        const gfx::Framebuffer* shadowMap;
         gfx::GlState& state;
         RendererStats& stats;
         QueueExecutor& queues;
         const GpuCubemap* skybox;
         bool wireframe;
+        bool shadowsEnabled;
     };
 
     class RenderPass {

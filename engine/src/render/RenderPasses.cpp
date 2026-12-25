@@ -15,6 +15,64 @@ namespace mage {
         const glm::vec3 sceneClearColor = color::srgbToLinear(glm::vec3(0.055f, 0.075f, 0.095f));
     }
 
+    bool ShadowPass::resize(int width, int height) {
+        if (width <= 0 || height <= 0) {
+            releaseTargets();
+            return true;
+        }
+
+        if (m_ShadowTarget.isValid()) {
+            return true;
+        }
+
+        if (!m_ShadowTarget.create({ MapResolution, MapResolution, 1, gfx::FramebufferLayout::DepthOnly })) {
+            Log::error("Failed to create directional shadow map: ", MapResolution, " x ", MapResolution);
+            return false;
+        }
+
+        return true;
+    }
+
+    bool ShadowPass::hasValidTargets(int, int) const noexcept {
+        return m_ShadowTarget.isDepthOnly() &&
+            m_ShadowTarget.getWidth() == MapResolution &&
+            m_ShadowTarget.getHeight() == MapResolution;
+    }
+
+    void ShadowPass::releaseTargets() noexcept {
+        m_ShadowTarget.release();
+    }
+
+    bool ShadowPass::execute(PassContext& context) {
+        if (!context.shadowsEnabled) {
+            return true;
+        }
+
+        m_ShadowTarget.bind();
+
+        gfx::clearDepth(context.state, m_ShadowTarget.getWidth(), m_ShadowTarget.getHeight(), 1.0f);
+
+        RenderState shadowState;
+        shadowState.depthTest = true;
+        shadowState.depthWrite = true;
+        shadowState.depthFunction = DepthFunction::Less;
+        shadowState.cull = CullMode::None;
+        shadowState.blend = BlendMode::Opaque;
+        shadowState.polygonOffset = true;
+        shadowState.polygonOffsetFactor = 1.5f;
+        shadowState.polygonOffsetUnits = 2.0f;
+
+        context.state.setWireframe(false);
+        context.state.setFrontFaceClockwise(false);
+        context.state.apply(shadowState);
+
+        if (!context.shadowQueue.empty()) {
+            context.queues.execute(context.shadowQueue, QueueKind::Shadow, context.state, context.stats);
+        }
+
+        return true;
+    }
+
     bool OpaquePass::resize(int width, int height) {
         releaseTargets();
 
@@ -51,6 +109,10 @@ namespace mage {
             sceneClearColor.z,
             1.0f
         );
+
+        if (context.shadowMap != nullptr) {
+            context.shadowMap->bindDepthTexture(ShadowMapTextureUnit);
+        }
 
         context.state.setWireframe(context.wireframe);
 

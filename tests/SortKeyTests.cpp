@@ -86,6 +86,14 @@ int main() {
 
     expect(!makeTransparentSortKey(material, mesh, std::numeric_limits<float>::infinity()), "Infinite transparent depth rejected");
 
+    const MeshHandle meshA{ 1, 1 };
+    const MeshHandle meshB{ 2, 1 };
+
+    expect(less(makeShadowSortKey(meshA), makeShadowSortKey(meshB)), "Shadow mesh sorts before later mesh");
+    expect(less(makeShadowSortKey(meshA, false), makeShadowSortKey(meshA, true)), "Depth-only program sorts before alpha-test variant");
+    expect(makeShadowSortKey(meshA, false) == makeShadowSortKey(meshA, false), "Shadow depth does not affect the key");
+    expect(!makeShadowSortKey(MeshHandle{}), "Invalid shadow mesh rejected");
+
 #ifdef NDEBUG
 
     // Debug builds intentionally assert on field overflow.
@@ -98,6 +106,8 @@ int main() {
     expect(!makeTransparentSortKey(MaterialHandle{ 65536, 1 }, mesh, 1.0f), "Transparent material field overflow rejected");
 
     expect(!makeTransparentSortKey(material, MeshHandle{ 65536, 1 }, 1.0f), "Transparent mesh field overflow rejected");
+
+    expect(!makeShadowSortKey(MeshHandle{ 65536, 1 }), "Shadow mesh field overflow rejected");
 
 #endif
 

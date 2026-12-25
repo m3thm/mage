@@ -59,6 +59,8 @@ namespace {
 		bool showObjectBounds = true;
 
 		float exposure = 1.0f;
+
+		mage::ShadowSettings shadowSettings;
 	};
 
 	struct FrameTiming {
@@ -165,6 +167,10 @@ namespace {
 	}
 
 	bool submitScene(const Scene& scene, const mage::RenderView& view, mage::Renderer& renderer) {
+		if (!renderer.setShadowSettings(scene.shadowSettings)) {
+			return false;
+		}
+
 		if (!renderer.beginFrame(view)) {
 			return false;
 		}
@@ -281,6 +287,14 @@ namespace {
 		ImGui::Checkbox("Point light", &scene.lights[pointLightIndex].enabled);
 		scene.objects[pointMarkerIndex].enabled = scene.lights[pointLightIndex].enabled;
 		ImGui::Checkbox("Flashlight", &scene.flashlightEnabled);
+
+		ImGui::SeparatorText("Shadows");
+		ImGui::Checkbox(
+			"Directional light casts shadows",
+			&scene.lights[directionalLightIndex].light.castsShadows
+		);
+		ImGui::SliderFloat("Depth bias", &scene.shadowSettings.depthBias, 0.0f, 0.005f, "%.5f");
+		ImGui::SliderFloat("Normal bias", &scene.shadowSettings.normalBias, 0.0f, 0.08f, "%.4f");
 
 		ImGui::SeparatorText("Presentation");
 		ImGui::SliderFloat("Exposure", &scene.exposure, 0.1f, 4.0f, "%.2f");
@@ -445,12 +459,14 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 	scene.objects[0].mesh = mesh;
 	scene.objects[0].material = materialA;
-
 	scene.objects[0].transform.setPosition(glm::vec3(-1.15f, 0.3f, 0.0f));
+	scene.objects[0].flags = mage::RenderFlags::CastsShadow;
 
 	scene.objects[1].mesh = mesh;
 	scene.objects[1].material = materialB;
 	scene.objects[1].transform.setPosition(glm::vec3(1.05f, 0.65f, -0.8f));
+	scene.objects[1].flags = mage::RenderFlags::CastsShadow;
+
 	scene.objects[1].transform.setScale(glm::vec3(0.85f, 1.4f, 0.85f));
 	scene.objects[0].transform.setRotation(glm::angleAxis(glm::radians(27.0f), glm::normalize(glm::vec3(0.4f, 1.0f, 0.15f))));
 	scene.objects[1].transform.setRotation(glm::angleAxis(glm::radians(-34.0f), glm::normalize(glm::vec3(0.3f, 1.0f, 0.5f))));
@@ -472,6 +488,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 	crateObject.transform.setPosition(glm::vec3(0.0f, -0.45f, -2.2f));
 	crateObject.transform.setScale(glm::vec3(1.1f));
+	crateObject.flags = mage::RenderFlags::CastsShadow;
 
 	scene.objects.push_back(crateObject);
 
@@ -501,6 +518,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	keyLight.rayDirection = -sunDirection;
 	keyLight.tint = color::srgbToLinear(glm::vec3(1.0f, 0.94f, 0.82f));
 	keyLight.strength = 0.32f;
+	keyLight.castsShadows = true;
 
 	mage::Light accentLight;
 
@@ -538,6 +556,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	markerObject.material = markerMaterial;
 	markerObject.transform.setPosition(accentLight.position);
 	markerObject.transform.setScale(glm::vec3(0.14f));
+	markerObject.flags = mage::RenderFlags::CastsShadow;
 
 	const std::size_t pointMarkerIndex = scene.objects.size();
 	scene.objects.push_back(markerObject);

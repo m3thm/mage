@@ -15,4 +15,7 @@ namespace mage {
     
     // Builds an ascending key that draws farther transparent items first.
     std::optional<std::uint64_t> makeTransparentSortKey(MaterialHandle material, MeshHandle mesh, float viewDepth) noexcept;
+
+    // Depth-only program first, then mesh. No depth ordering.
+    std::optional<std::uint64_t> makeShadowSortKey(MeshHandle mesh, bool alphaTested = false) noexcept;
 }
