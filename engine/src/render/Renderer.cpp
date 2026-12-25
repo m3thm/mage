@@ -188,6 +188,7 @@ namespace mage {
         m_SampleCount = sampleCount;
 
         m_GlState.invalidate();
+        m_GlState.setSeamlessCubemaps(true);
         m_GlState.resetFrameStats();
         m_Initialized = true;
 
@@ -216,6 +217,13 @@ namespace mage {
 
             if (!m_DebugLines.init()) {
                 Log::error("Failed to initialize debug line renderer");
+
+                shutdown();
+                return false;
+            }
+
+            if (!m_Skybox.init()) {
+                Log::error("Failed to initialize skybox renderer");
 
                 shutdown();
                 return false;
@@ -250,7 +258,9 @@ namespace mage {
 
         m_Items.clear();
         m_Lights.clear();
+        m_SkyboxCubemap = {};
         m_DebugLines.shutdown();
+        m_Skybox.shutdown();
         m_Presentation.shutdown();
         m_SceneTarget.release();
         m_ResolveTarget.release();
@@ -387,6 +397,10 @@ namespace mage {
 
         if (!m_FrameActive) {
             m_Cubemaps.remove(handle);
+
+            if (m_SkyboxCubemap == handle) {
+                m_SkyboxCubemap = {};
+            }
         }
     }
 
@@ -759,6 +773,30 @@ namespace mage {
         m_Wireframe = enabled;
     }
 
+    bool Renderer::setSkybox(CubemapHandle cubemap) {
+        if (!m_Initialized) {
+            Log::error("Cannot set skybox before renderer initialization");
+
+            return false;
+        }
+
+        if (!cubemap.valid()) {
+            m_SkyboxCubemap = {};
+
+            return true;
+        }
+
+        if (!isAlive(cubemap)) {
+            Log::error("Cannot set skybox to an invalid cubemap");
+
+            return false;
+        }
+
+        m_SkyboxCubemap = cubemap;
+
+        return true;
+    }
+
     bool Renderer::beginFrame(const RenderView& view) {
         if (!m_Initialized || m_FrameActive || m_Width <= 0 || m_Height <= 0 || !hasValidTargets()) {
             return false;
@@ -935,6 +973,27 @@ namespace mage {
         m_GlState.setWireframe(m_Wireframe);
 
         executeQueue(m_OpaqueQueue);
+
+        if (const auto* skybox = m_Cubemaps.get(m_SkyboxCubemap); skybox != nullptr) {
+            RenderState skyboxState;
+            skyboxState.depthTest = true;
+            skyboxState.depthWrite = false;
+            skyboxState.depthFunction = DepthFunction::LessEqual;
+            skyboxState.cull = CullMode::Back;
+            skyboxState.blend = BlendMode::Opaque;
+
+            m_GlState.setWireframe(false);
+            m_GlState.setFrontFaceClockwise(false);
+            m_GlState.apply(skyboxState);
+
+            const glm::mat4 rotationOnlyView(glm::mat3(m_View.view));
+            const glm::mat4 skyboxViewProjection = m_View.projection * rotationOnlyView;
+
+            m_Skybox.draw(*skybox, skyboxViewProjection);
+
+            ++m_Stats.drawCalls;
+            ++m_Stats.shaderBinds;
+        }
 
         const gfx::Framebuffer* presentationSource = &m_SceneTarget;
 

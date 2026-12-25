@@ -14,9 +14,11 @@ namespace mage::gfx {
         void apply(const RenderState& state);
 
         void setDepthWrite(bool enabled);
+        void setDepthFunction(DepthFunction function);
         void setCullMode(CullMode mode);
         void setFrontFaceClockwise(bool clockwise);
         void setWireframe(bool enabled);
+        void setSeamlessCubemaps(bool enabled);
 
         void resetFrameStats() noexcept {
             m_Changes = 0;
@@ -29,14 +31,15 @@ namespace mage::gfx {
     private:
         std::optional<bool> m_DepthTest;
         std::optional<bool> m_DepthWrite;
+        std::optional<DepthFunction> m_DepthFunction;
 
         std::optional<bool> m_CullEnabled;
         std::optional<CullMode> m_CullFace;
 
         std::optional<bool> m_Clockwise;
         std::optional<bool> m_Wireframe;
+        std::optional<bool> m_SeamlessCubemaps;
 
-        bool m_DepthFunctionKnown = false;
         bool m_BlendDisabledKnown = false;
 
         std::size_t m_Changes = 0;

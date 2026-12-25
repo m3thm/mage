@@ -108,6 +108,9 @@ add_library(mage_engine STATIC
  
     include/mage/gfx/GpuCubemap.h
     src/gfx/GpuCubemap.cpp
+    
+    include/mage/gfx/SkyboxRenderer.h
+    src/gfx/SkyboxRenderer.cpp
 )
 
 target_include_directories(mage_engine PUBLIC

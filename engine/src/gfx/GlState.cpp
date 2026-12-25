@@ -20,14 +20,15 @@ namespace mage::gfx {
     void GlState::invalidate() noexcept {
         m_DepthTest.reset();
         m_DepthWrite.reset();
+        m_DepthFunction.reset();
 
         m_CullEnabled.reset();
         m_CullFace.reset();
 
         m_Clockwise.reset();
         m_Wireframe.reset();
+        m_SeamlessCubemaps.reset();
 
-        m_DepthFunctionKnown = false;
         m_BlendDisabledKnown = false;
     }
 
@@ -35,6 +36,14 @@ namespace mage::gfx {
         updateCached(m_DepthWrite, enabled, m_Changes,
             [](bool value) {
                 glDepthMask(value ? GL_TRUE : GL_FALSE);
+            }
+        );
+    }
+
+    void GlState::setDepthFunction(DepthFunction function) {
+        updateCached(m_DepthFunction, function, m_Changes,
+            [](DepthFunction value) {
+                glDepthFunc(value == DepthFunction::LessEqual ? GL_LEQUAL : GL_LESS);
             }
         );
     }
@@ -91,6 +100,23 @@ namespace mage::gfx {
         );
     }
 
+    void GlState::setSeamlessCubemaps(bool enabled) {
+        updateCached(
+            m_SeamlessCubemaps,
+            enabled,
+            m_Changes,
+
+            [](bool value) {
+                if (value) {
+                    glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
+                }
+                else {
+                    glDisable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
+                }
+            }
+        );
+    }
+
     void GlState::apply(const RenderState& state) {
         assert(state.blend == BlendMode::Opaque);
 
@@ -105,12 +131,7 @@ namespace mage::gfx {
             }
         );
 
-        if (!m_DepthFunctionKnown) {
-            glDepthFunc(GL_LESS);
-
-            m_DepthFunctionKnown = true;
-            ++m_Changes;
-        }
+        setDepthFunction(state.depthFunction);
 
         setDepthWrite(state.depthWrite);
         setCullMode(state.cull);

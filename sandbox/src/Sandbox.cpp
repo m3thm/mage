@@ -24,10 +24,11 @@
 #include <imgui.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
-#include <vector>
-#include <cstdint>
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
-#include <array>
+#include <cstdint>
+#include <vector>
 
 namespace {
 
@@ -66,63 +67,101 @@ namespace {
 		bool hasSample = false;
 	};
 
-	mage::CubemapData makeProbeCubemap() {
-		constexpr int size = 4;
+	constexpr int skyboxFaceSize = 256;
 
-		constexpr std::array<std::array<std::uint8_t, 4>, mage::cubemapFaceIndex(mage::CubemapFace::Count)> colors = { {
-			{ 255, 64, 64, 255 },
-			{ 64, 192, 64, 255 },
-			{ 64, 64, 255, 255 },
-			{ 255, 192, 64, 255 },
-			{ 192, 64, 255, 255 },
-			{ 64, 192, 255, 255 }
-		} };
+	glm::vec3 cubemapFaceDirection(mage::CubemapFace face, float u, float v) {
+		const float s = 2.0f * u - 1.0f;
+		const float t = 2.0f * v - 1.0f;
 
+		switch (face) {
+		case mage::CubemapFace::PositiveX:
+			return glm::normalize(glm::vec3(1.0f, -t, -s));
+		case mage::CubemapFace::NegativeX:
+			return glm::normalize(glm::vec3(-1.0f, -t, s));
+		case mage::CubemapFace::PositiveY:
+			return glm::normalize(glm::vec3(s, 1.0f, t));
+		case mage::CubemapFace::NegativeY:
+			return glm::normalize(glm::vec3(s, -1.0f, -t));
+		case mage::CubemapFace::PositiveZ:
+			return glm::normalize(glm::vec3(s, -t, 1.0f));
+		case mage::CubemapFace::NegativeZ:
+			return glm::normalize(glm::vec3(-s, -t, -1.0f));
+		default:
+			return glm::vec3(0.0f, 0.0f, -1.0f);
+		}
+	}
+
+	glm::vec3 evaluateSky(const glm::vec3& direction, const glm::vec3& sunDirection) {
+		const glm::vec3 zenith(0.035f, 0.11f, 0.36f);
+		const glm::vec3 horizon(0.95f, 0.52f, 0.30f);
+		const glm::vec3 ground(0.035f, 0.045f, 0.075f);
+
+		glm::vec3 color;
+
+		if (direction.y >= 0.0f) {
+			const float blend = std::pow(1.0f - direction.y, 3.0f);
+			color = glm::mix(zenith, horizon, blend);
+		}
+		else {
+			const float blend = std::pow(std::clamp(-direction.y / 0.35f, 0.0f, 1.0f), 0.7f);
+			color = glm::mix(horizon, ground, blend);
+		}
+
+		const float sunAmount = glm::max(glm::dot(direction, sunDirection), 0.0f);
+
+		color += glm::vec3(1.0f, 0.65f, 0.30f) * (0.28f * std::pow(sunAmount, 8.0f));
+		color += glm::vec3(1.0f, 0.88f, 0.66f) * (0.75f * std::pow(sunAmount, 512.0f));
+
+		return color;
+	}
+
+	std::uint8_t encodeSrgbByte(float linear) {
+		const float clamped = std::clamp(linear, 0.0f, 1.0f);
+
+		const float encoded = clamped <= 0.0031308f
+			? clamped * 12.92f
+			: 1.055f * std::pow(clamped, 1.0f / 2.4f) - 0.055f;
+
+		return static_cast<std::uint8_t>(
+			std::lround(std::clamp(encoded, 0.0f, 1.0f) * 255.0f)
+			);
+	}
+
+	mage::CubemapData makeProceduralSkyCubemap(int faceSize, const glm::vec3& sunDirection) {
 		mage::CubemapData cubemap;
 
-		for (std::size_t i = 0; i < cubemap.faces.size(); ++i) {
-			mage::TextureData& face = cubemap.faces[i];
+		for (std::size_t faceIndex = 0; faceIndex < cubemap.faces.size(); ++faceIndex) {
+			mage::TextureData& face = cubemap.faces[faceIndex];
 
-			face.width = size;
-			face.height = size;
+			face.width = faceSize;
+			face.height = faceSize;
 			face.encoding = mage::TextureEncoding::SRGB;
-			face.pixels.resize(mage::TextureData::byteCountFor(size, size));
+			face.pixels.resize(mage::TextureData::byteCountFor(faceSize, faceSize));
 
-			for (std::size_t offset = 0; offset < face.pixels.size(); offset += 4) {
-				face.pixels[offset] = colors[i][0];
-				face.pixels[offset + 1] = colors[i][1];
-				face.pixels[offset + 2] = colors[i][2];
-				face.pixels[offset + 3] = colors[i][3];
+			for (int y = 0; y < faceSize; ++y) {
+				const float v = (static_cast<float>(y) + 0.5f) / static_cast<float>(faceSize);
+
+				for (int x = 0; x < faceSize; ++x) {
+					const float u = (static_cast<float>(x) + 0.5f) / static_cast<float>(faceSize);
+
+					const glm::vec3 direction = cubemapFaceDirection(
+						static_cast<mage::CubemapFace>(faceIndex), u, v);
+					const glm::vec3 color = evaluateSky(direction, sunDirection);
+
+					const std::size_t offset = (
+						static_cast<std::size_t>(y) * static_cast<std::size_t>(faceSize) +
+						static_cast<std::size_t>(x)
+						) * 4;
+
+					face.pixels[offset] = encodeSrgbByte(color.r);
+					face.pixels[offset + 1] = encodeSrgbByte(color.g);
+					face.pixels[offset + 2] = encodeSrgbByte(color.b);
+					face.pixels[offset + 3] = 255;
+				}
 			}
 		}
 
 		return cubemap;
-	}
-
-	bool smokeTestCubemapUpload(mage::Renderer& renderer) {
-		const mage::CubemapData data = makeProbeCubemap();
-
-		if (!data.isValid()) {
-			mage::Log::error("Procedural cubemap data is invalid");
-			return false;
-		}
-
-		const mage::CubemapHandle cubemap = renderer.createCubemap(data);
-
-		if (!cubemap.valid() || !renderer.isAlive(cubemap)) {
-			mage::Log::error("Cubemap upload smoke check failed");
-			return false;
-		}
-
-		renderer.destroy(cubemap);
-
-		if (renderer.isAlive(cubemap)) {
-			mage::Log::error("Cubemap destruction smoke check failed");
-			return false;
-		}
-
-		mage::Log::info("Cubemap upload smoke check passed");
-		return true;
 	}
 
 	bool submitScene(const Scene& scene, const mage::RenderView& view, mage::Renderer& renderer) {
@@ -270,7 +309,23 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 		return -1;
 	}
 
-	if (!smokeTestCubemapUpload(renderer)) {
+	const glm::vec3 sunDirection = glm::normalize(glm::vec3(0.55f, 0.8f, 0.7f));
+
+	CubemapHandle skybox;
+
+	{
+		const CubemapData skyData = makeProceduralSkyCubemap(skyboxFaceSize, sunDirection);
+
+		if (!skyData.isValid()) {
+			Log::error("Failed to generate procedural sky cubemap");
+			return -1;
+		}
+
+		skybox = renderer.createCubemap(skyData);
+	}
+
+	if (!skybox.valid() || !renderer.setSkybox(skybox)) {
+		Log::error("Failed to create skybox");
 		return -1;
 	}
 
@@ -398,7 +453,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	mage::Light keyLight;
 
 	keyLight.type = mage::LightType::Directional;
-	keyLight.rayDirection =	glm::vec3(-0.55f, -0.8f, -0.7f);
+	keyLight.rayDirection = -sunDirection;
 	keyLight.tint = color::srgbToLinear(glm::vec3(1.0f, 0.94f, 0.82f));
 	keyLight.strength = 0.32f;
 

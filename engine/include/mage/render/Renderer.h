@@ -16,6 +16,7 @@
 #include <mage/gfx/Framebuffer.h>
 #include <mage/gfx/FullscreenRenderer.h>
 #include <mage/gfx/GpuCubemap.h>
+#include <mage/gfx/SkyboxRenderer.h>
 
 #include <vector>
 #include <cstddef>
@@ -79,6 +80,9 @@ namespace mage {
 
         void setWireframe(bool enabled) noexcept;
 
+        // Selects the cubemap drawn behind opaque geometry. An invalid handle clears it.
+        bool setSkybox(CubemapHandle cubemap);
+
         bool beginFrame(const RenderView& view);
         bool submitLight(const Light& light);
         bool submit(const RenderItem& item);
@@ -123,12 +127,14 @@ namespace mage {
 
         bool m_FrameActive = false;
         bool m_Wireframe = false;
+        CubemapHandle m_SkyboxCubemap{};
 
         RendererStats m_Stats{};
         gfx::GlState m_GlState;
         gfx::Framebuffer m_SceneTarget;
         gfx::Framebuffer m_ResolveTarget;
         gfx::FullscreenRenderer m_Presentation;
+        gfx::SkyboxRenderer m_Skybox;
         gfx::DebugLineRenderer m_DebugLines;
     };
 
