@@ -154,7 +154,7 @@ if(BUILD_TESTING)
         COMMAND mage_color_tests
     )
 
-        add_executable(mage_cubemap_tests
+    add_executable(mage_cubemap_tests
         tests/CubemapTests.cpp
     )
 

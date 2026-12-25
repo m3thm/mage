@@ -20,12 +20,14 @@
 #include <mage/gfx/DebugOutput.h>
 #include <mage/gfx/ImGuiLayer.h>
 #include <mage/core/Color.h>
+#include <mage/core/CubemapData.h>
 #include <imgui.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <vector>
 #include <cstdint>
 #include <cstddef>
+#include <array>
 
 namespace {
 
@@ -63,6 +65,65 @@ namespace {
 		float fps = 0.0f;
 		bool hasSample = false;
 	};
+
+	mage::CubemapData makeProbeCubemap() {
+		constexpr int size = 4;
+
+		constexpr std::array<std::array<std::uint8_t, 4>, mage::cubemapFaceIndex(mage::CubemapFace::Count)> colors = { {
+			{ 255, 64, 64, 255 },
+			{ 64, 192, 64, 255 },
+			{ 64, 64, 255, 255 },
+			{ 255, 192, 64, 255 },
+			{ 192, 64, 255, 255 },
+			{ 64, 192, 255, 255 }
+		} };
+
+		mage::CubemapData cubemap;
+
+		for (std::size_t i = 0; i < cubemap.faces.size(); ++i) {
+			mage::TextureData& face = cubemap.faces[i];
+
+			face.width = size;
+			face.height = size;
+			face.encoding = mage::TextureEncoding::SRGB;
+			face.pixels.resize(mage::TextureData::byteCountFor(size, size));
+
+			for (std::size_t offset = 0; offset < face.pixels.size(); offset += 4) {
+				face.pixels[offset] = colors[i][0];
+				face.pixels[offset + 1] = colors[i][1];
+				face.pixels[offset + 2] = colors[i][2];
+				face.pixels[offset + 3] = colors[i][3];
+			}
+		}
+
+		return cubemap;
+	}
+
+	bool smokeTestCubemapUpload(mage::Renderer& renderer) {
+		const mage::CubemapData data = makeProbeCubemap();
+
+		if (!data.isValid()) {
+			mage::Log::error("Procedural cubemap data is invalid");
+			return false;
+		}
+
+		const mage::CubemapHandle cubemap = renderer.createCubemap(data);
+
+		if (!cubemap.valid() || !renderer.isAlive(cubemap)) {
+			mage::Log::error("Cubemap upload smoke check failed");
+			return false;
+		}
+
+		renderer.destroy(cubemap);
+
+		if (renderer.isAlive(cubemap)) {
+			mage::Log::error("Cubemap destruction smoke check failed");
+			return false;
+		}
+
+		mage::Log::info("Cubemap upload smoke check passed");
+		return true;
+	}
 
 	bool submitScene(const Scene& scene, const mage::RenderView& view, mage::Renderer& renderer) {
 		if (!renderer.beginFrame(view)) {
@@ -206,6 +267,10 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	Renderer renderer;
 
 	if (!renderer.init(msaaSamples)) {
+		return -1;
+	}
+
+	if (!smokeTestCubemapUpload(renderer)) {
 		return -1;
 	}
 

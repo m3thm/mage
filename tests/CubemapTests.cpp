@@ -1,5 +1,7 @@
 #include <mage/assets/CubemapLoader.h>
 #include <mage/core/CubemapData.h>
+#include <mage/core/Handle.h>
+#include <mage/gfx/GpuCubemap.h>
 
 #include <array>
 #include <chrono>
@@ -11,6 +13,7 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <type_traits>
 
 namespace {
 
@@ -152,6 +155,13 @@ namespace {
 int main() {
     using namespace mage;
 
+    static_assert(!std::is_copy_constructible_v<GpuCubemap>);
+    static_assert(!std::is_copy_assignable_v<GpuCubemap>);
+    static_assert(std::is_nothrow_move_constructible_v<GpuCubemap>);
+    static_assert(std::is_nothrow_move_assignable_v<GpuCubemap>);
+    static_assert(std::is_nothrow_destructible_v<GpuCubemap>);
+    static_assert(!std::is_same_v<CubemapHandle, TextureHandle>);
+
     int failures = 0;
 
     const auto expect = [&failures](bool condition, const char* name) {
@@ -209,6 +219,17 @@ int main() {
 
     expect(makeSolidCubemap(1).isValid(), "1x1 cubemap is accepted");
     expect(makeSolidCubemap(3).isValid(), "Non-power-of-two cubemap is accepted");
+
+    CubemapHandle emptyHandle;
+    expect(!emptyHandle.valid(), "Default cubemap handle is invalid");
+
+    GpuCubemap defaultGpuCubemap;
+    expect(!defaultGpuCubemap.isValid(), "Default GPU cubemap is invalid");
+    expect(defaultGpuCubemap.getFaceSize() == 0, "Invalid GPU cubemap has zero face size");
+    expect(
+        defaultGpuCubemap.getEncoding() == TextureEncoding::Linear,
+        "Invalid GPU cubemap reports linear encoding fallback"
+    );
 
     // Validation failures.
     for (std::size_t i = 0; i < cubemap.faces.size(); ++i) {

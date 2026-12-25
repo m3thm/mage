@@ -269,6 +269,7 @@ namespace mage {
         m_DefaultTextures = {};
 
         m_Shaders.clear();
+        m_Cubemaps.clear();
         m_Textures.clear();
         m_Meshes.clear();
 
@@ -312,6 +313,22 @@ namespace mage {
         }
 
         return m_Textures.add(std::move(resource));
+    }
+
+    CubemapHandle Renderer::createCubemap(const CubemapData& data) {
+        if (!m_Initialized || m_FrameActive) {
+            Log::error("Cannot create resources while a frame is active or the renderer is uninitialized");
+
+            return {};
+        }
+
+        GpuCubemap resource(data);
+
+        if (!resource.isValid()) {
+            return {};
+        }
+
+        return m_Cubemaps.add(std::move(resource));
     }
 
     ShaderHandle Renderer::createShader(const std::filesystem::path& vertexFile, const std::filesystem::path& fragmentFile) {
@@ -365,6 +382,14 @@ namespace mage {
         }
     }
 
+    void Renderer::destroy(CubemapHandle handle) noexcept {
+        assert(!m_FrameActive);
+
+        if (!m_FrameActive) {
+            m_Cubemaps.remove(handle);
+        }
+    }
+
     void Renderer::destroy(ShaderHandle handle) noexcept {
         assert(!m_FrameActive);
 
@@ -397,6 +422,10 @@ namespace mage {
 
     bool Renderer::isAlive(TextureHandle handle) const noexcept {
         return m_Textures.contains(handle);
+    }
+
+    bool Renderer::isAlive(CubemapHandle handle) const noexcept {
+        return m_Cubemaps.contains(handle);
     }
 
     bool Renderer::isAlive(ShaderHandle handle) const noexcept {

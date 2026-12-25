@@ -100,12 +100,14 @@ add_library(mage_engine STATIC
     src/gfx/FullscreenRenderer.cpp
     
     include/mage/core/Color.h
-    
     include/mage/core/CubemapData.h
     src/core/CubemapData.cpp
 
     include/mage/assets/CubemapLoader.h
     src/assets/CubemapLoader.cpp
+ 
+    include/mage/gfx/GpuCubemap.h
+    src/gfx/GpuCubemap.cpp
 )
 
 target_include_directories(mage_engine PUBLIC

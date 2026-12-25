@@ -15,6 +15,7 @@
 #include <mage/gfx/DebugLineRenderer.h>
 #include <mage/gfx/Framebuffer.h>
 #include <mage/gfx/FullscreenRenderer.h>
+#include <mage/gfx/GpuCubemap.h>
 
 #include <vector>
 #include <cstddef>
@@ -54,16 +55,19 @@ namespace mage {
 
         MeshHandle createMesh(const MeshData& data);
         TextureHandle createTexture(const TextureData& data);
+        CubemapHandle createCubemap(const CubemapData& data);
         ShaderHandle createShader(const std::filesystem::path& vertexFile, const std::filesystem::path& fragmentFile);
 
         void destroy(MeshHandle handle) noexcept;
         void destroy(TextureHandle handle) noexcept;
+        void destroy(CubemapHandle handle) noexcept;
         void destroy(ShaderHandle handle) noexcept;
         void destroy(MaterialHandle handle) noexcept;
 
         bool isAlive(MeshHandle handle) const noexcept;
         std::optional<AABB> getMeshBounds(MeshHandle handle) const noexcept;
         bool isAlive(TextureHandle handle) const noexcept;
+        bool isAlive(CubemapHandle handle) const noexcept;
         bool isAlive(ShaderHandle handle) const noexcept;
 
         MaterialHandle createMaterial(const MaterialDesc& desc);
@@ -89,6 +93,7 @@ namespace mage {
     private:
         ResourcePool<GpuMesh, MeshTag> m_Meshes;
         ResourcePool<GpuTexture, TextureTag> m_Textures;
+        ResourcePool<GpuCubemap, CubemapTag> m_Cubemaps;
         ResourcePool<ShaderProgram, ShaderTag> m_Shaders;
         ResourcePool<Material, MaterialTag> m_Materials;
 
