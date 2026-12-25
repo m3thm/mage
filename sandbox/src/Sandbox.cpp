@@ -201,9 +201,11 @@ namespace {
 int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	using namespace mage;
 
+	constexpr int msaaSamples = 4;
+
 	Renderer renderer;
 
-	if (!renderer.init()) {
+	if (!renderer.init(msaaSamples)) {
 		return -1;
 	}
 

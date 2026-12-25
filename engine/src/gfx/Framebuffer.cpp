@@ -19,6 +19,14 @@ namespace mage::gfx {
         release();
     }
 
+    int Framebuffer::getMaxSampleCount() {
+        GLint maxSamples = 0;
+
+        glGetIntegerv(GL_MAX_SAMPLES, &maxSamples);
+
+        return maxSamples > 0 ? static_cast<int>(maxSamples) : 0;
+    }
+
     bool Framebuffer::create(const FramebufferDesc& desc) {
         if (isValid()) {
             Log::error("Framebuffer already owns resources");
@@ -30,6 +38,11 @@ namespace mage::gfx {
             return false;
         }
 
+        if (desc.samples < 1) {
+            Log::error("Invalid framebuffer sample count");
+            return false;
+        }
+
         if (hasPendingError()) {
             Log::error("OpenGL error pending before framebuffer creation");
             return false;
@@ -37,14 +50,21 @@ namespace mage::gfx {
 
         GLint maxTextureSize = 0;
         GLint maxRenderbufferSize = 0;
+        GLint maxSamples = 0;
 
         glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSize);
         glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &maxRenderbufferSize);
+        glGetIntegerv(GL_MAX_SAMPLES, &maxSamples);
 
         if (maxTextureSize <= 0 || maxRenderbufferSize <= 0 ||
             desc.width > maxTextureSize || desc.height > maxTextureSize ||
             desc.width > maxRenderbufferSize || desc.height > maxRenderbufferSize) {
             Log::error("Framebuffer dimensions exceed supported limits");
+            return false;
+        }
+
+        if (desc.samples > maxSamples) {
+            Log::error("Framebuffer sample count exceeds supported limit: ", desc.samples, " > ", maxSamples);
             return false;
         }
 
@@ -65,11 +85,21 @@ namespace mage::gfx {
             glBindRenderbuffer(GL_RENDERBUFFER, static_cast<GLuint>(previousRenderbuffer));
             };
 
+        const bool multisampled = desc.samples > 1;
+
         glGenFramebuffers(1, &m_Framebuffer);
-        glGenTextures(1, &m_ColorTexture);
         glGenRenderbuffers(1, &m_DepthRenderbuffer);
 
-        if (m_Framebuffer == 0 || m_ColorTexture == 0 || m_DepthRenderbuffer == 0) {
+        if (multisampled) {
+            glGenRenderbuffers(1, &m_ColorRenderbuffer);
+        }
+        else {
+            glGenTextures(1, &m_ColorTexture);
+        }
+
+        const bool allocated = m_Framebuffer != 0 && m_DepthRenderbuffer != 0 && (multisampled ? m_ColorRenderbuffer != 0 : m_ColorTexture != 0);
+
+        if (!allocated) {
             Log::error("Could not allocate framebuffer objects");
             release();
             restoreBindings();
@@ -78,16 +108,31 @@ namespace mage::gfx {
 
         glBindFramebuffer(GL_FRAMEBUFFER, m_Framebuffer);
 
-        glBindTexture(GL_TEXTURE_2D, m_ColorTexture);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, desc.width, desc.height, 0, GL_RGBA, GL_FLOAT, nullptr);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_ColorTexture, 0);
+        if (multisampled) {
+            glBindRenderbuffer(GL_RENDERBUFFER, m_ColorRenderbuffer);
+            glRenderbufferStorageMultisample(GL_RENDERBUFFER, desc.samples, GL_RGBA16F, desc.width, desc.height);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, m_ColorRenderbuffer);
+        }
+        else {
+            glBindTexture(GL_TEXTURE_2D, m_ColorTexture);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, desc.width, desc.height, 0, GL_RGBA, GL_FLOAT, nullptr);
+
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_ColorTexture, 0);
+        }
 
         glBindRenderbuffer(GL_RENDERBUFFER, m_DepthRenderbuffer);
-        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, desc.width, desc.height);
+
+        if (multisampled) {
+            glRenderbufferStorageMultisample(GL_RENDERBUFFER, desc.samples, GL_DEPTH_COMPONENT24, desc.width, desc.height);
+        }
+        else {
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, desc.width, desc.height);
+        }
+
         glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, m_DepthRenderbuffer);
 
         const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
@@ -102,6 +147,7 @@ namespace mage::gfx {
         else {
             m_Width = desc.width;
             m_Height = desc.height;
+            m_Samples = desc.samples;
         }
 
         restoreBindings();
@@ -114,6 +160,10 @@ namespace mage::gfx {
             glDeleteRenderbuffers(1, &m_DepthRenderbuffer);
         }
 
+        if (m_ColorRenderbuffer != 0) {
+            glDeleteRenderbuffers(1, &m_ColorRenderbuffer);
+        }
+
         if (m_ColorTexture != 0) {
             glDeleteTextures(1, &m_ColorTexture);
         }
@@ -124,17 +174,22 @@ namespace mage::gfx {
 
         m_Framebuffer = 0;
         m_ColorTexture = 0;
+        m_ColorRenderbuffer = 0;
         m_DepthRenderbuffer = 0;
         m_Width = 0;
         m_Height = 0;
+        m_Samples = 0;
     }
 
     void Framebuffer::takeOwnership(Framebuffer& other) noexcept {
         m_Framebuffer = std::exchange(other.m_Framebuffer, 0u);
         m_ColorTexture = std::exchange(other.m_ColorTexture, 0u);
+        m_ColorRenderbuffer = std::exchange(other.m_ColorRenderbuffer, 0u);
         m_DepthRenderbuffer = std::exchange(other.m_DepthRenderbuffer, 0u);
+
         m_Width = std::exchange(other.m_Width, 0);
         m_Height = std::exchange(other.m_Height, 0);
+        m_Samples = std::exchange(other.m_Samples, 0);
     }
 
     Framebuffer::Framebuffer(Framebuffer&& other) noexcept {
@@ -151,7 +206,11 @@ namespace mage::gfx {
     }
 
     bool Framebuffer::isValid() const noexcept {
-        return m_Framebuffer != 0 && m_ColorTexture != 0 && m_DepthRenderbuffer != 0;
+        if (m_Framebuffer == 0 || m_DepthRenderbuffer == 0 || m_Samples < 1) {
+            return false;
+        }
+
+        return m_Samples > 1 ? m_ColorRenderbuffer != 0 : m_ColorTexture != 0;
     }
 
     int Framebuffer::getWidth() const noexcept {
@@ -160,6 +219,14 @@ namespace mage::gfx {
 
     int Framebuffer::getHeight() const noexcept {
         return m_Height;
+    }
+
+    int Framebuffer::getSampleCount() const noexcept {
+        return m_Samples;
+    }
+
+    bool Framebuffer::isMultisampled() const noexcept {
+        return isValid() && m_Samples > 1;
     }
 
     void Framebuffer::bind() const {
@@ -178,7 +245,7 @@ namespace mage::gfx {
     void Framebuffer::bindColorTexture(unsigned int unit) const {
         constexpr unsigned int supportedUnits = 16;
 
-        if (!isValid() || unit >= supportedUnits) {
+        if (m_ColorTexture == 0 || unit >= supportedUnits) {
             Log::error("Invalid framebuffer colour texture binding request");
             return;
         }
@@ -186,4 +253,38 @@ namespace mage::gfx {
         glActiveTexture(GL_TEXTURE0 + unit);
         glBindTexture(GL_TEXTURE_2D, m_ColorTexture);
     }
+
+    bool Framebuffer::resolveColorTo(Framebuffer& destination) const {
+        if (!isMultisampled()) {
+            Log::error("Resolve source must be a valid multisampled framebuffer");
+            return false;
+        }
+
+        if (!destination.isValid() || destination.isMultisampled()) {
+            Log::error("Resolve destination must be a valid single-sample framebuffer");
+            return false;
+        }
+
+        if (m_Width != destination.m_Width || m_Height != destination.m_Height) {
+            Log::error("Resolve framebuffer dimensions do not match");
+            return false;
+        }
+
+        GLint previousReadFramebuffer = 0;
+        GLint previousDrawFramebuffer = 0;
+
+        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &previousReadFramebuffer);
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previousDrawFramebuffer);
+
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, m_Framebuffer);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, destination.m_Framebuffer);
+
+        glBlitFramebuffer(0, 0, m_Width, m_Height, 0, 0, destination.m_Width, destination.m_Height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(previousReadFramebuffer));
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(previousDrawFramebuffer));
+
+        return true;
+    }
+
 }

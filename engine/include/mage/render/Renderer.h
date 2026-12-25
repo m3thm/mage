@@ -49,7 +49,7 @@ namespace mage {
         Renderer(Renderer&&) = delete;
         Renderer& operator=(Renderer&&) = delete;
 
-        bool init();
+        bool init(int sampleCount = 1);
         void shutdown() noexcept;
 
         MeshHandle createMesh(const MeshData& data);
@@ -109,9 +109,12 @@ namespace mage {
 
         bool buildOpaqueQueue();
         void executeQueue(const std::vector<DrawCommand>& queue);
+        bool recreateTargets(int width, int height);
+        bool hasValidTargets() const noexcept;
 
         int m_Width = 0;
         int m_Height = 0;
+        int m_SampleCount = 1;
 
         bool m_FrameActive = false;
         bool m_Wireframe = false;
@@ -119,6 +122,7 @@ namespace mage {
         RendererStats m_Stats{};
         gfx::GlState m_GlState;
         gfx::Framebuffer m_SceneTarget;
+        gfx::Framebuffer m_ResolveTarget;
         gfx::FullscreenRenderer m_Presentation;
         gfx::DebugLineRenderer m_DebugLines;
     };

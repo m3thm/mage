@@ -126,11 +126,66 @@ namespace mage {
         shutdown();
     }
 
-    bool Renderer::init() {
+    bool Renderer::recreateTargets(int width, int height) {
+        m_SceneTarget.release();
+        m_ResolveTarget.release();
+
+        if (width <= 0 || height <= 0) {
+            return true;
+        }
+
+        if (!m_SceneTarget.create({ width, height, m_SampleCount })) {
+            Log::error(
+                "Failed to create scene framebuffer: ",
+                width, " x ", height,
+                " at ", m_SampleCount, " samples"
+            );
+            return false;
+        }
+
+        if (m_SampleCount > 1) {
+            if (!m_ResolveTarget.create({ width, height, 1 })) {
+                Log::error("Failed to create resolve framebuffer: ", width, " x ", height);
+                m_SceneTarget.release();
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    bool Renderer::hasValidTargets() const noexcept {
+        if (!m_SceneTarget.isValid() ||
+            m_SceneTarget.getWidth() != m_Width ||
+            m_SceneTarget.getHeight() != m_Height) {
+            return false;
+        }
+
+        if (!m_SceneTarget.isMultisampled()) {
+            return true;
+        }
+
+        return m_ResolveTarget.isValid() &&
+            m_ResolveTarget.getWidth() == m_Width &&
+            m_ResolveTarget.getHeight() == m_Height;
+    }
+
+    bool Renderer::init(int sampleCount) {
         if (m_Initialized) {
             Log::error("Renderer is already initialized");
             return false;
         }
+
+        const int maxSampleCount = gfx::Framebuffer::getMaxSampleCount();
+
+        if (sampleCount < 1 || sampleCount > maxSampleCount) {
+            Log::error("Unsupported MSAA sample count: ", sampleCount, " (maximum ", maxSampleCount, ")");
+            return false;
+        }
+
+        Log::info("MSAA sample count: ", sampleCount);
+
+        m_SampleCount = sampleCount;
 
         m_GlState.invalidate();
         m_GlState.resetFrameStats();
@@ -174,9 +229,7 @@ namespace mage {
             }
 
             if (m_Width > 0 && m_Height > 0) {
-                if (!m_SceneTarget.create({ m_Width, m_Height })) {
-                    Log::error("Failed to create scene framebuffer");
-
+                if (!recreateTargets(m_Width, m_Height)) {
                     shutdown();
                     return false;
                 }
@@ -200,6 +253,7 @@ namespace mage {
         m_DebugLines.shutdown();
         m_Presentation.shutdown();
         m_SceneTarget.release();
+        m_ResolveTarget.release();
         m_FrameActive = false;
 
         m_FrameUniforms.release();
@@ -208,6 +262,7 @@ namespace mage {
         m_Width = 0;
         m_Height = 0;
         m_Wireframe = false;
+        m_SampleCount = 1;
 
         m_Materials.clear();
 
@@ -668,15 +723,7 @@ namespace mage {
             return;
         }
 
-        m_SceneTarget.release();
-
-        if (width <= 0 || height <= 0) {
-            return;
-        }
-
-        if (!m_SceneTarget.create({ width, height })) {
-            Log::error("Failed to create scene framebuffer: ", width, " x ", height);
-        }
+        recreateTargets(width, height);
     }
 
     void Renderer::setWireframe(bool enabled) noexcept {
@@ -684,9 +731,7 @@ namespace mage {
     }
 
     bool Renderer::beginFrame(const RenderView& view) {
-        if (!m_Initialized || m_FrameActive || m_Width <= 0 || m_Height <= 0 ||
-            !m_SceneTarget.isValid() || m_SceneTarget.getWidth() != m_Width ||
-            m_SceneTarget.getHeight() != m_Height) {
+        if (!m_Initialized || m_FrameActive || m_Width <= 0 || m_Height <= 0 || !hasValidTargets()) {
             return false;
         }
 
@@ -862,6 +907,24 @@ namespace mage {
 
         executeQueue(m_OpaqueQueue);
 
+        const gfx::Framebuffer* presentationSource = &m_SceneTarget;
+
+        if (m_SceneTarget.isMultisampled()) {
+            if (!m_SceneTarget.resolveColorTo(m_ResolveTarget)) {
+                Log::error("Failed to resolve MSAA scene target");
+
+                m_Items.clear();
+                m_Lights.clear();
+                m_OpaqueQueue.clear();
+                m_DebugLines.clear();
+                m_FrameActive = false;
+
+                return false;
+            }
+
+            presentationSource = &m_ResolveTarget;
+        }
+
         RenderState presentationState;
         presentationState.depthTest = false;
         presentationState.depthWrite = false;
@@ -874,7 +937,7 @@ namespace mage {
         gfx::Framebuffer::bindDefault();
         gfx::setViewport(m_Width, m_Height);
 
-        m_Presentation.draw(m_SceneTarget, m_View.exposure);
+        m_Presentation.draw(*presentationSource, m_View.exposure);
 
         ++m_Stats.drawCalls;
         ++m_Stats.shaderBinds;

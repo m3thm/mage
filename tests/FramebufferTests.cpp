@@ -32,6 +32,16 @@ int main() {
     expect(!framebuffer.create({ 100, -1 }), "Negative height rejected");
     expect(!framebuffer.isValid(), "Failed creation leaves wrapper invalid");
 
+    FramebufferDesc defaults{};
+
+    expect(defaults.width == 0 && defaults.height == 0, "Default framebuffer descriptor dimensions are zero");
+    expect(defaults.samples == 1, "Default framebuffer descriptor is single-sampled");
+
+    expect(!framebuffer.create({ 100, 100, 0 }), "Zero sample count rejected");
+    expect(!framebuffer.create({ 100, 100, -1 }), "Negative sample count rejected");
+    expect(!framebuffer.isValid(), "Failed sample-count creation leaves wrapper invalid");
+    expect(framebuffer.getSampleCount() == 0, "Invalid wrapper reports zero samples");
+
     Framebuffer moved(std::move(framebuffer));
 
     expect(!moved.isValid(), "Moving an invalid wrapper stays invalid");
