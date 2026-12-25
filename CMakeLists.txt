@@ -153,4 +153,20 @@ if(BUILD_TESTING)
         NAME mage_color_tests
         COMMAND mage_color_tests
     )
+
+        add_executable(mage_cubemap_tests
+        tests/CubemapTests.cpp
+    )
+
+    target_link_libraries(
+        mage_cubemap_tests
+        PRIVATE mage_engine
+    )
+
+    mage_enable_warnings(mage_cubemap_tests)
+
+    add_test(
+        NAME mage_cubemap_tests
+        COMMAND mage_cubemap_tests
+    )
 endif()
