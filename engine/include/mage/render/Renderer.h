@@ -114,10 +114,16 @@ namespace mage {
         RenderView m_View;
         std::vector<RenderItem> m_Items;
         std::vector<DrawCommand> m_OpaqueQueue;
+        std::vector<DrawCommand> m_TransparentQueue;
         std::vector<Light> m_Lights;
 
-        bool buildOpaqueQueue();
-        void executeQueue(const std::vector<DrawCommand>& queue);
+        enum class QueueKind {
+            Opaque,
+            Transparent
+        };
+
+        bool buildQueues();
+        void executeQueue(const std::vector<DrawCommand>& queue, QueueKind kind);
         bool recreateTargets(int width, int height);
         bool hasValidTargets() const noexcept;
 

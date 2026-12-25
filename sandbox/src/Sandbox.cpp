@@ -413,6 +413,31 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 		return -1;
 	}
 
+	const auto quadMesh = renderer.createMesh(MeshBuilder::makeQuad());
+
+	if (!quadMesh.valid()) {
+		return -1;
+	}
+
+	const auto makeGlassMaterial = [&](const glm::vec4& tint) {
+		MaterialDesc glass;
+
+		glass.shader = unlitShader;
+		glass.state.blend = BlendMode::AlphaBlend;
+		glass.state.cull = CullMode::None;
+		glass.params.baseColor = color::srgbToLinear(tint);
+
+		return renderer.createMaterial(glass);
+	};
+
+	const auto cyanGlass = makeGlassMaterial(glm::vec4(0.20f, 0.85f, 0.95f, 0.55f));
+	const auto magentaGlass = makeGlassMaterial(glm::vec4(0.95f, 0.30f, 0.65f, 0.55f));
+	const auto amberGlass = makeGlassMaterial(glm::vec4(0.95f, 0.72f, 0.25f, 0.55f));
+
+	if (!cyanGlass.valid() || !magentaGlass.valid() || !amberGlass.valid()) {
+		return -1;
+	}
+
 	// Add the scene and application loop below.
 	Scene scene;
 
@@ -449,6 +474,26 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	crateObject.transform.setScale(glm::vec3(1.1f));
 
 	scene.objects.push_back(crateObject);
+
+	const struct {
+		mage::MaterialHandle material;
+		glm::vec3 position;
+	} glassPanes[] = {
+		{ cyanGlass, glm::vec3(-0.35f, 0.35f, 1.6f) },
+		{ amberGlass, glm::vec3(0.35f, 0.35f, 0.8f) },
+		{ magentaGlass, glm::vec3(0.0f, 0.35f, 1.2f) }
+	};
+
+	for (const auto& pane : glassPanes) {
+		SceneObject paneObject;
+
+		paneObject.mesh = quadMesh;
+		paneObject.material = pane.material;
+		paneObject.transform.setPosition(pane.position);
+		paneObject.transform.setScale(glm::vec3(2.4f, 2.4f, 1.0f));
+
+		scene.objects.push_back(paneObject);
+	}
 
 	mage::Light keyLight;
 

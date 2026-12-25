@@ -46,6 +46,46 @@ int main() {
 
     expect(!makeOpaqueSortKey(shader, material, mesh, std::numeric_limits<float>::infinity()), "Infinite depth rejected");
 
+    const auto farTransparent = makeTransparentSortKey(material, mesh, 100.0f);
+    const auto nearTransparent = makeTransparentSortKey(material, mesh, 1.0f);
+
+    expect(less(farTransparent, nearTransparent), "Farther transparent items sort before nearer ones");
+
+    expect(farTransparent && ((*farTransparent >> 60) == 0), "Transparent layer bits are zero");
+
+    expect(
+        less(
+            makeTransparentSortKey(material, mesh, 100.0f),
+            makeTransparentSortKey(MaterialHandle{ 65535, 1 }, MeshHandle{ 65535, 1 }, 1.0f)
+        ), "Transparent depth sorts before material and mesh");
+
+    expect(
+        less(
+            makeTransparentSortKey(material, MeshHandle{ 65535, 1 }, 1.0f),
+            makeTransparentSortKey(MaterialHandle{ 1, 1 }, mesh, 1.0f)
+        ), "Transparent material sorts before mesh");
+
+    expect(
+        less(
+            makeTransparentSortKey(material, mesh, 1.0f),
+            makeTransparentSortKey(material, MeshHandle{ 1, 1 }, 1.0f)
+        ), "Transparent mesh breaks ties");
+
+    const auto zeroTransparent = makeTransparentSortKey(material, mesh, 0.0f);
+    const auto negativeTransparent = makeTransparentSortKey(material, mesh, -1.0f);
+
+    expect(zeroTransparent && negativeTransparent && *zeroTransparent == *negativeTransparent, "Negative transparent depth clamps to zero");
+
+    expect(makeTransparentSortKey(MaterialHandle{ 65535, 1 }, MeshHandle{ 65535, 1 }, 100.0f).has_value(), "Maximum supported transparent resource indices");
+
+    expect(!makeTransparentSortKey(MaterialHandle{}, mesh, 1.0f), "Invalid transparent material handle rejected");
+
+    expect(!makeTransparentSortKey(material, MeshHandle{}, 1.0f), "Invalid transparent mesh handle rejected");
+
+    expect(!makeTransparentSortKey(material, mesh, std::numeric_limits<float>::quiet_NaN()), "NaN transparent depth rejected");
+
+    expect(!makeTransparentSortKey(material, mesh, std::numeric_limits<float>::infinity()), "Infinite transparent depth rejected");
+
 #ifdef NDEBUG
 
     // Debug builds intentionally assert on field overflow.
@@ -54,6 +94,10 @@ int main() {
     expect(!makeOpaqueSortKey(shader, MaterialHandle{ 65536, 1 }, mesh, 1.0f), "Material field overflow rejected");
 
     expect(!makeOpaqueSortKey(shader, material, MeshHandle{ 65536, 1 }, 1.0f), "Mesh field overflow rejected");
+
+    expect(!makeTransparentSortKey(MaterialHandle{ 65536, 1 }, mesh, 1.0f), "Transparent material field overflow rejected");
+
+    expect(!makeTransparentSortKey(material, MeshHandle{ 65536, 1 }, 1.0f), "Transparent mesh field overflow rejected");
 
 #endif
 

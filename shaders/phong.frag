@@ -113,7 +113,10 @@ vec3 evaluateLight(LightRecord source, vec3 point, vec3 normal, vec3 observer, v
 }
 
 void main() {
-    vec3 baseColor = texture(uBaseColorMap, surfaceUV).rgb * material.baseColor.rgb;
+    vec4 sampledColor = texture(uBaseColorMap, surfaceUV);
+
+    vec3 baseColor = sampledColor.rgb * material.baseColor.rgb;
+    float alpha = sampledColor.a * material.baseColor.a;
 
     vec3 normal = unitVector(surfaceNormal);
 
@@ -128,5 +131,5 @@ void main() {
         appearance += evaluateLight(source, surfacePosition, normal, observer, baseColor);
     }
 
-    fragmentColor = vec4(appearance, 1.0);
+        fragmentColor = vec4(appearance, alpha);
 }

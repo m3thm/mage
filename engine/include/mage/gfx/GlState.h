@@ -15,6 +15,7 @@ namespace mage::gfx {
 
         void setDepthWrite(bool enabled);
         void setDepthFunction(DepthFunction function);
+        void setBlendMode(BlendMode mode);
         void setCullMode(CullMode mode);
         void setFrontFaceClockwise(bool clockwise);
         void setWireframe(bool enabled);
@@ -39,8 +40,7 @@ namespace mage::gfx {
         std::optional<bool> m_Clockwise;
         std::optional<bool> m_Wireframe;
         std::optional<bool> m_SeamlessCubemaps;
-
-        bool m_BlendDisabledKnown = false;
+        std::optional<BlendMode> m_Blend;
 
         std::size_t m_Changes = 0;
     };

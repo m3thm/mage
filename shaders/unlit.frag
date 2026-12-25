@@ -19,5 +19,7 @@ void main() {
         sampledColor.rgb * material.baseColor.rgb
         + material.emissive.rgb;
 
-    fragmentColor = vec4(appearance, 1.0);
+    float alpha = sampledColor.a * material.baseColor.a;
+
+    fragmentColor = vec4(appearance, alpha);
 }
