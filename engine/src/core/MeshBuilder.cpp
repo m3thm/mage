@@ -74,4 +74,50 @@ namespace mage::MeshBuilder {
         return mesh;
     }
 
+    MeshData makeQuad(float edgeLength) {
+        const float halfExtent = edgeLength * 0.5f;
+
+        if (!std::isfinite(edgeLength) || halfExtent <= 0.0f) {
+            throw std::invalid_argument("Quad requires a positive finite edge length");
+        }
+
+        MeshData mesh;
+
+        mesh.vertices.reserve(4);
+        mesh.indices.reserve(6);
+
+        const glm::vec3 positions[] = {
+            { -halfExtent, -halfExtent, 0.0f },
+            { halfExtent, -halfExtent, 0.0f },
+            { halfExtent,  halfExtent, 0.0f },
+            { -halfExtent,  halfExtent, 0.0f }
+        };
+
+        const glm::vec2 uvs[] = {
+            { 0.0f, 0.0f },
+            { 1.0f, 0.0f },
+            { 1.0f, 1.0f },
+            { 0.0f, 1.0f }
+        };
+
+        for (std::size_t i = 0; i < 4; ++i) {
+            Vertex vertex;
+            vertex.position = positions[i];
+            vertex.normal = glm::vec3(0.0f, 0.0f, 1.0f);
+            vertex.uv = uvs[i];
+            vertex.tangent = glm::vec4(1.0f, 0.0f, 0.0f, 1.0f);
+
+            mesh.vertices.push_back(vertex);
+        }
+
+        mesh.indices = {
+            0u, 1u, 2u,
+            0u, 2u, 3u
+        };
+
+        mesh.submeshes.push_back({ 0u, static_cast<std::uint32_t>(mesh.indices.size()), 0u });
+        mesh.recalculateBounds();
+
+        return mesh;
+    }
 }

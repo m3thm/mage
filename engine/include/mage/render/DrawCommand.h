@@ -12,5 +12,7 @@ namespace mage {
     };
 
     std::optional<std::uint64_t> makeOpaqueSortKey(ShaderHandle shader, MaterialHandle material, MeshHandle mesh, float viewDepth) noexcept;
-
+    
+    // Builds an ascending key that draws farther transparent items first.
+    std::optional<std::uint64_t> makeTransparentSortKey(MaterialHandle material, MeshHandle mesh, float viewDepth) noexcept;
 }

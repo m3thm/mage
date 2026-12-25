@@ -20,21 +20,48 @@ namespace mage::gfx {
     void GlState::invalidate() noexcept {
         m_DepthTest.reset();
         m_DepthWrite.reset();
+        m_DepthFunction.reset();
 
         m_CullEnabled.reset();
         m_CullFace.reset();
 
         m_Clockwise.reset();
         m_Wireframe.reset();
+        m_SeamlessCubemaps.reset();
 
-        m_DepthFunctionKnown = false;
-        m_BlendDisabledKnown = false;
+        m_Blend.reset();
     }
 
     void GlState::setDepthWrite(bool enabled) {
         updateCached(m_DepthWrite, enabled, m_Changes,
             [](bool value) {
                 glDepthMask(value ? GL_TRUE : GL_FALSE);
+            }
+        );
+    }
+
+    void GlState::setDepthFunction(DepthFunction function) {
+        updateCached(m_DepthFunction, function, m_Changes,
+            [](DepthFunction value) {
+                glDepthFunc(value == DepthFunction::LessEqual ? GL_LEQUAL : GL_LESS);
+            }
+        );
+    }
+
+    void GlState::setBlendMode(BlendMode mode) {
+        updateCached(
+            m_Blend,
+            mode,
+            m_Changes,
+
+            [](BlendMode value) {
+                if (value == BlendMode::AlphaBlend) {
+                    glEnable(GL_BLEND);
+                    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+                }
+                else {
+                    glDisable(GL_BLEND);
+                }
             }
         );
     }
@@ -91,9 +118,24 @@ namespace mage::gfx {
         );
     }
 
-    void GlState::apply(const RenderState& state) {
-        assert(state.blend == BlendMode::Opaque);
+    void GlState::setSeamlessCubemaps(bool enabled) {
+        updateCached(
+            m_SeamlessCubemaps,
+            enabled,
+            m_Changes,
 
+            [](bool value) {
+                if (value) {
+                    glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
+                }
+                else {
+                    glDisable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
+                }
+            }
+        );
+    }
+
+    void GlState::apply(const RenderState& state) {
         updateCached(m_DepthTest, state.depthTest, m_Changes,
             [](bool enabled) {
                 if (enabled) {
@@ -105,21 +147,10 @@ namespace mage::gfx {
             }
         );
 
-        if (!m_DepthFunctionKnown) {
-            glDepthFunc(GL_LESS);
-
-            m_DepthFunctionKnown = true;
-            ++m_Changes;
-        }
+        setDepthFunction(state.depthFunction);
 
         setDepthWrite(state.depthWrite);
         setCullMode(state.cull);
-
-        if (!m_BlendDisabledKnown) {
-            glDisable(GL_BLEND);
-
-            m_BlendDisabledKnown = true;
-            ++m_Changes;
-        }
+        setBlendMode(state.blend);
     }
 }

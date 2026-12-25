@@ -37,4 +37,31 @@ namespace mage {
             std::uint64_t{ depthKey };
     }
 
+    std::optional<std::uint64_t> makeTransparentSortKey(MaterialHandle material, MeshHandle mesh, float viewDepth) noexcept {
+        constexpr std::uint32_t maxResourceIndex = (1u << 16) - 1u;
+        constexpr std::uint32_t depthMask = (1u << 28) - 1u;
+
+        const bool fits = material.index <= maxResourceIndex && mesh.index <= maxResourceIndex;
+
+        assert(fits && "Transparent sort key field overflow");
+
+        if (!fits || !material.valid() || !mesh.valid() || !std::isfinite(viewDepth)) {
+            return std::nullopt;
+        }
+
+        static_assert(sizeof(float) == sizeof(std::uint32_t));
+        static_assert(std::numeric_limits<float>::is_iec559);
+
+        const float depth = viewDepth > 0.0f ? viewDepth : 0.0f;
+
+        std::uint32_t depthBits = 0;
+
+        std::memcpy(&depthBits, &depth, sizeof(depthBits));
+
+        const std::uint32_t distanceKey = depthBits >> 4;
+        const std::uint32_t invertedDepth = (~distanceKey) & depthMask;
+
+        // Layer 0 occupies bits 63-60 and stays zero for transparent commands.
+        return (std::uint64_t{ invertedDepth } << 32) | (std::uint64_t{ material.index } << 16) | std::uint64_t{ mesh.index };
+    }
 }

@@ -25,11 +25,13 @@ namespace mage {
 
     struct MeshTag;
     struct TextureTag;
+    struct CubemapTag;
     struct ShaderTag;
     struct MaterialTag;
 
     using MeshHandle = Handle<MeshTag>;
     using TextureHandle = Handle<TextureTag>;
+    using CubemapHandle = Handle<CubemapTag>;
     using ShaderHandle = Handle<ShaderTag>;
     using MaterialHandle = Handle<MaterialTag>;
 

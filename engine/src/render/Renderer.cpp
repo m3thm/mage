@@ -188,6 +188,7 @@ namespace mage {
         m_SampleCount = sampleCount;
 
         m_GlState.invalidate();
+        m_GlState.setSeamlessCubemaps(true);
         m_GlState.resetFrameStats();
         m_Initialized = true;
 
@@ -216,6 +217,13 @@ namespace mage {
 
             if (!m_DebugLines.init()) {
                 Log::error("Failed to initialize debug line renderer");
+
+                shutdown();
+                return false;
+            }
+
+            if (!m_Skybox.init()) {
+                Log::error("Failed to initialize skybox renderer");
 
                 shutdown();
                 return false;
@@ -250,7 +258,9 @@ namespace mage {
 
         m_Items.clear();
         m_Lights.clear();
+        m_SkyboxCubemap = {};
         m_DebugLines.shutdown();
+        m_Skybox.shutdown();
         m_Presentation.shutdown();
         m_SceneTarget.release();
         m_ResolveTarget.release();
@@ -269,6 +279,7 @@ namespace mage {
         m_DefaultTextures = {};
 
         m_Shaders.clear();
+        m_Cubemaps.clear();
         m_Textures.clear();
         m_Meshes.clear();
 
@@ -312,6 +323,22 @@ namespace mage {
         }
 
         return m_Textures.add(std::move(resource));
+    }
+
+    CubemapHandle Renderer::createCubemap(const CubemapData& data) {
+        if (!m_Initialized || m_FrameActive) {
+            Log::error("Cannot create resources while a frame is active or the renderer is uninitialized");
+
+            return {};
+        }
+
+        GpuCubemap resource(data);
+
+        if (!resource.isValid()) {
+            return {};
+        }
+
+        return m_Cubemaps.add(std::move(resource));
     }
 
     ShaderHandle Renderer::createShader(const std::filesystem::path& vertexFile, const std::filesystem::path& fragmentFile) {
@@ -365,6 +392,18 @@ namespace mage {
         }
     }
 
+    void Renderer::destroy(CubemapHandle handle) noexcept {
+        assert(!m_FrameActive);
+
+        if (!m_FrameActive) {
+            m_Cubemaps.remove(handle);
+
+            if (m_SkyboxCubemap == handle) {
+                m_SkyboxCubemap = {};
+            }
+        }
+    }
+
     void Renderer::destroy(ShaderHandle handle) noexcept {
         assert(!m_FrameActive);
 
@@ -399,6 +438,10 @@ namespace mage {
         return m_Textures.contains(handle);
     }
 
+    bool Renderer::isAlive(CubemapHandle handle) const noexcept {
+        return m_Cubemaps.contains(handle);
+    }
+
     bool Renderer::isAlive(ShaderHandle handle) const noexcept {
         return m_Shaders.contains(handle);
     }
@@ -410,8 +453,14 @@ namespace mage {
             return {};
         }
 
-        if (desc.state.blend != BlendMode::Opaque) {
-            Log::error("Only opaque materials are supported");
+        if (desc.state.blend == BlendMode::AlphaTest) {
+            Log::error("Alpha-tested materials are not supported yet");
+
+            return {};
+        }
+
+        if (desc.state.blend != BlendMode::Opaque && desc.state.blend != BlendMode::AlphaBlend) {
+            Log::error("Unsupported material blend mode");
 
             return {};
         }
@@ -514,8 +563,9 @@ namespace mage {
         return true;
     }
 
-    bool Renderer::buildOpaqueQueue() {
+    bool Renderer::buildQueues() {
         m_OpaqueQueue.clear();
+        m_TransparentQueue.clear();
 
         if (m_Items.size() > std::numeric_limits<std::uint32_t>::max()) {
             Log::error("Too many submitted render items");
@@ -530,8 +580,9 @@ namespace mage {
         }
 
         m_OpaqueQueue.reserve(m_Items.size());
+        m_TransparentQueue.reserve(m_Items.size());
 
-        bool canSort = true;
+        bool canSortOpaque = true;
 
         for (std::size_t i = 0; i < m_Items.size(); ++i) {
             const RenderItem& item = m_Items[i];
@@ -549,12 +600,14 @@ namespace mage {
                 return false;
             }
 
-            // Preserve submission-order requirements.
-            if (!material->desc.state.depthTest || !material->desc.state.depthWrite) {
-                canSort = false;
+            const bool transparent = material->desc.state.blend == BlendMode::AlphaBlend;
+
+            // Preserve submission-order requirements for opaque materials.
+            if (!transparent && (!material->desc.state.depthTest || !material->desc.state.depthWrite)) {
+                canSortOpaque = false;
             }
 
-            // Only items potentially visible to this camera enter its opaque queue.
+            // Only items potentially visible to this camera enter a queue.
             if (!frustum->mayIntersect(worldBounds)) {
                 ++m_Stats.frustumCulled;
                 continue;
@@ -562,7 +615,21 @@ namespace mage {
 
             const glm::vec4 worldCenter(worldBounds.center(), 1.0f);
             const glm::vec4 viewCenter = m_View.view * worldCenter;
-            const auto key = makeOpaqueSortKey(material->desc.shader, item.material, item.mesh, -viewCenter.z);
+            const float viewDepth = -viewCenter.z;
+
+            if (transparent) {
+                const auto key = makeTransparentSortKey(item.material, item.mesh, viewDepth);
+
+                if (!key.has_value()) {
+                    Log::error("Failed to construct transparent sort key");
+                    return false;
+                }
+
+                m_TransparentQueue.push_back({ *key, static_cast<std::uint32_t>(i) });
+                continue;
+            }
+
+            const auto key = makeOpaqueSortKey(material->desc.shader, item.material, item.mesh, viewDepth);
 
             if (!key.has_value()) {
                 Log::error("Failed to construct opaque sort key");
@@ -572,22 +639,26 @@ namespace mage {
             m_OpaqueQueue.push_back({ *key, static_cast<std::uint32_t>(i) });
         }
 
-        if (canSort) {
-            std::sort(m_OpaqueQueue.begin(), m_OpaqueQueue.end(), [](const DrawCommand& a, const DrawCommand& b) {
-                if (a.sortKey != b.sortKey) {
-                    return a.sortKey < b.sortKey;
-                }
+        const auto byKeyThenSubmission = [](const DrawCommand& a, const DrawCommand& b) {
+            if (a.sortKey != b.sortKey) {
+                return a.sortKey < b.sortKey;
+            }
 
-                return a.itemIndex < b.itemIndex;
-                });
+            return a.itemIndex < b.itemIndex;
+            };
+
+        if (canSortOpaque) {
+            std::sort(m_OpaqueQueue.begin(), m_OpaqueQueue.end(), byKeyThenSubmission);
         }
 
-        m_Stats.queuedItems = m_OpaqueQueue.size();
+        std::sort(m_TransparentQueue.begin(), m_TransparentQueue.end(), byKeyThenSubmission);
+
+        m_Stats.queuedItems = m_OpaqueQueue.size() + m_TransparentQueue.size();
 
         return true;
     }
 
-    void Renderer::executeQueue(const std::vector<DrawCommand>& queue) {
+    void Renderer::executeQueue(const std::vector<DrawCommand>& queue, QueueKind kind) {
         ShaderHandle currentShader{};
         MaterialHandle currentMaterial{};
         MeshHandle currentMesh{};
@@ -637,11 +708,17 @@ namespace mage {
 
             // Apply the material only when it changes.
             if (item.material != currentMaterial) {
-                m_GlState.apply(material->desc.state);
+                RenderState state = material->desc.state;
 
-                material->parameters.bindBase(
-                    MaterialBinding
-                );
+                // The transparent pass never writes depth, so it cannot hide
+                // transparent fragments drawn later or geometry behind it.
+                if (kind == QueueKind::Transparent) {
+                    state.depthWrite = false;
+                }
+
+                m_GlState.apply(state);
+
+                material->parameters.bindBase(MaterialBinding);
 
                 for (std::size_t slot = 0;
                     slot < material->desc.textures.size();
@@ -728,6 +805,30 @@ namespace mage {
 
     void Renderer::setWireframe(bool enabled) noexcept {
         m_Wireframe = enabled;
+    }
+
+    bool Renderer::setSkybox(CubemapHandle cubemap) {
+        if (!m_Initialized) {
+            Log::error("Cannot set skybox before renderer initialization");
+
+            return false;
+        }
+
+        if (!cubemap.valid()) {
+            m_SkyboxCubemap = {};
+
+            return true;
+        }
+
+        if (!isAlive(cubemap)) {
+            Log::error("Cannot set skybox to an invalid cubemap");
+
+            return false;
+        }
+
+        m_SkyboxCubemap = cubemap;
+
+        return true;
     }
 
     bool Renderer::beginFrame(const RenderView& view) {
@@ -863,7 +964,7 @@ namespace mage {
             return false;
         }
 
-        if (!buildOpaqueQueue()) {
+        if (!buildQueues()) {
             m_OpaqueQueue.clear();
             m_Items.clear();
             m_Lights.clear();
@@ -905,7 +1006,32 @@ namespace mage {
 
         m_GlState.setWireframe(m_Wireframe);
 
-        executeQueue(m_OpaqueQueue);
+        executeQueue(m_OpaqueQueue, QueueKind::Opaque);
+
+        if (const auto* skybox = m_Cubemaps.get(m_SkyboxCubemap); skybox != nullptr) {
+            RenderState skyboxState;
+            skyboxState.depthTest = true;
+            skyboxState.depthWrite = false;
+            skyboxState.depthFunction = DepthFunction::LessEqual;
+            skyboxState.cull = CullMode::Back;
+            skyboxState.blend = BlendMode::Opaque;
+
+            m_GlState.setWireframe(false);
+            m_GlState.setFrontFaceClockwise(false);
+            m_GlState.apply(skyboxState);
+
+            const glm::mat4 rotationOnlyView(glm::mat3(m_View.view));
+            const glm::mat4 skyboxViewProjection = m_View.projection * rotationOnlyView;
+
+            m_Skybox.draw(*skybox, skyboxViewProjection);
+
+            ++m_Stats.drawCalls;
+            ++m_Stats.shaderBinds;
+        }
+
+        if (!m_TransparentQueue.empty()) {
+            executeQueue(m_TransparentQueue, QueueKind::Transparent);
+        }
 
         const gfx::Framebuffer* presentationSource = &m_SceneTarget;
 

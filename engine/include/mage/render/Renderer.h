@@ -15,6 +15,8 @@
 #include <mage/gfx/DebugLineRenderer.h>
 #include <mage/gfx/Framebuffer.h>
 #include <mage/gfx/FullscreenRenderer.h>
+#include <mage/gfx/GpuCubemap.h>
+#include <mage/gfx/SkyboxRenderer.h>
 
 #include <vector>
 #include <cstddef>
@@ -54,16 +56,19 @@ namespace mage {
 
         MeshHandle createMesh(const MeshData& data);
         TextureHandle createTexture(const TextureData& data);
+        CubemapHandle createCubemap(const CubemapData& data);
         ShaderHandle createShader(const std::filesystem::path& vertexFile, const std::filesystem::path& fragmentFile);
 
         void destroy(MeshHandle handle) noexcept;
         void destroy(TextureHandle handle) noexcept;
+        void destroy(CubemapHandle handle) noexcept;
         void destroy(ShaderHandle handle) noexcept;
         void destroy(MaterialHandle handle) noexcept;
 
         bool isAlive(MeshHandle handle) const noexcept;
         std::optional<AABB> getMeshBounds(MeshHandle handle) const noexcept;
         bool isAlive(TextureHandle handle) const noexcept;
+        bool isAlive(CubemapHandle handle) const noexcept;
         bool isAlive(ShaderHandle handle) const noexcept;
 
         MaterialHandle createMaterial(const MaterialDesc& desc);
@@ -74,6 +79,9 @@ namespace mage {
         void onResize(int width, int height);
 
         void setWireframe(bool enabled) noexcept;
+
+        // Selects the cubemap drawn behind opaque geometry. An invalid handle clears it.
+        bool setSkybox(CubemapHandle cubemap);
 
         bool beginFrame(const RenderView& view);
         bool submitLight(const Light& light);
@@ -89,6 +97,7 @@ namespace mage {
     private:
         ResourcePool<GpuMesh, MeshTag> m_Meshes;
         ResourcePool<GpuTexture, TextureTag> m_Textures;
+        ResourcePool<GpuCubemap, CubemapTag> m_Cubemaps;
         ResourcePool<ShaderProgram, ShaderTag> m_Shaders;
         ResourcePool<Material, MaterialTag> m_Materials;
 
@@ -105,10 +114,16 @@ namespace mage {
         RenderView m_View;
         std::vector<RenderItem> m_Items;
         std::vector<DrawCommand> m_OpaqueQueue;
+        std::vector<DrawCommand> m_TransparentQueue;
         std::vector<Light> m_Lights;
 
-        bool buildOpaqueQueue();
-        void executeQueue(const std::vector<DrawCommand>& queue);
+        enum class QueueKind {
+            Opaque,
+            Transparent
+        };
+
+        bool buildQueues();
+        void executeQueue(const std::vector<DrawCommand>& queue, QueueKind kind);
         bool recreateTargets(int width, int height);
         bool hasValidTargets() const noexcept;
 
@@ -118,12 +133,14 @@ namespace mage {
 
         bool m_FrameActive = false;
         bool m_Wireframe = false;
+        CubemapHandle m_SkyboxCubemap{};
 
         RendererStats m_Stats{};
         gfx::GlState m_GlState;
         gfx::Framebuffer m_SceneTarget;
         gfx::Framebuffer m_ResolveTarget;
         gfx::FullscreenRenderer m_Presentation;
+        gfx::SkyboxRenderer m_Skybox;
         gfx::DebugLineRenderer m_DebugLines;
     };
 
