@@ -4,11 +4,14 @@
 
 A lightweight, cross-platform OpenGL renderer written in C++17. Mage is a personal, learning-driven project that began with [LearnOpenGL](https://learnopengl.com/) and is evolving into an independent rendering framework, with the aim of becoming the foundation of a game engine.
 
-![Mage viewport](.github/images/mage-screenshot-0.6.0.png)
+![Mage viewport](.github/images/mage-screenshot-0.7.0.png)
 
 ## Features
 
 - **Rendering:** submission-based forward renderer with Phong and unlit shaders, directional, point and spot lights, and a camera-mounted flashlight.
+- **HDR pipeline:** RGBA16F linear scene target with exposure, Reinhard tone mapping and exact linear-to-sRGB display encoding in the presentation pass.
+- **Colour management:** sRGB colour textures are decoded by the sampler, material and light colour inputs are linearized before lighting, and data textures remain linear.
+- **Anti-aliasing:** optional multisampled HDR target with validated sample counts, colour resolve into a single-sample target and resize-safe recreation; the sandbox requests 4x MSAA.
 - **Materials:** shader handles, fixed render state, texture slots, base-colour textures, emissive colour and Phong surface parameters.
 - **Resources:** renderer-owned GPU resources, move-only RAII wrappers and typed generational handles.
 - **Uniform buffers:** separate frame, lighting and material data, with per-draw model and normal matrices.
@@ -17,8 +20,8 @@ A lightweight, cross-platform OpenGL renderer written in C++17. Mage is a person
 - **Render queues:** 64-bit opaque sort keys and resource-aware queue execution.
 - **State management:** cached OpenGL render state, back-face culling and mirrored-transform handling.
 - **Visibility:** world-space bounding boxes and conservative camera frustum culling.
-- **Developer tools:** Dear ImGui 1.93.1 diagnostics panel with wall-clock frame timing, renderer statistics, light toggles and UI/camera input modes.
-- **Debug rendering:** world-space debug lines and wire boxes, including optional object bounding-box visualization.
+- **Developer tools:** Dear ImGui 1.93.1 diagnostics panel with wall-clock frame timing, renderer statistics, light toggles, an exposure slider and UI/camera input modes.
+- **Debug rendering:** world-space debug lines and wire boxes, including optional object bounding-box visualization, drawn on the default framebuffer after HDR presentation.
 
 Built with OpenGL 3.3 Core, C++17, GLFW, GLAD, GLM, stb_image, Dear ImGui 1.93.1 and CMake. Dependencies are included in `external/`.
 
@@ -93,7 +96,7 @@ Camera movement and the F1/F2/L shortcuts apply only in camera mode. Press F3 to
 - [x] Renderer submission API, materials and uniform buffers
 - [x] Render queues, state caching and frustum culling
 - [x] Dear ImGui and diagnostics
-- [ ] Framebuffers, HDR, colour management, tone mapping and MSAA
+- [x] Framebuffers, HDR, colour management, tone mapping and MSAA
 - [ ] Skyboxes, transparency and shadow mapping
 - [ ] glTF loading and normal mapping
 - [ ] PBR and image-based lighting

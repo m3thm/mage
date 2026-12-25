@@ -121,4 +121,36 @@ if(BUILD_TESTING)
         NAME mage_sort_key_tests
         COMMAND mage_sort_key_tests
     )
+
+        add_executable(mage_framebuffer_tests
+        tests/FramebufferTests.cpp
+    )
+
+    target_link_libraries(
+        mage_framebuffer_tests
+        PRIVATE mage_engine
+    )
+
+    mage_enable_warnings(mage_framebuffer_tests)
+
+    add_test(
+        NAME mage_framebuffer_tests
+        COMMAND mage_framebuffer_tests
+    )
+
+        add_executable(mage_color_tests
+        tests/ColorTests.cpp
+    )
+
+    target_link_libraries(
+        mage_color_tests
+        PRIVATE mage_engine
+    )
+
+    mage_enable_warnings(mage_color_tests)
+
+    add_test(
+        NAME mage_color_tests
+        COMMAND mage_color_tests
+    )
 endif()

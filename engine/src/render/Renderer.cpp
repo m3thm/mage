@@ -3,10 +3,12 @@
 #include <mage/render/UniformData.h>
 #include <mage/gfx/FrameCommands.h>
 #include <mage/core/Frustum.h>
+#include <mage/core/Color.h>
 #include <algorithm>
 #include <limits>
 #include <utility>
 #include <cmath>
+#include <array>
 #include <cassert>
 
 namespace mage {
@@ -67,13 +69,25 @@ namespace mage {
             };
         }
 
+        // Authored as display sRGB values; converted once for linear scene rendering.
+        const glm::vec3 sceneClearColor = color::srgbToLinear(glm::vec3(0.055f, 0.075f, 0.095f));
+        const glm::vec3 sceneAmbientColor = color::srgbToLinear(glm::vec3(0.075f, 0.085f, 0.10f));
+
+        constexpr std::array<TextureEncoding, slotIndex(TextureSlot::Count)> textureSlotEncodings = {
+            TextureEncoding::SRGB,   // BaseColor
+            TextureEncoding::Linear, // Normal
+            TextureEncoding::Linear, // MetallicRoughness
+            TextureEncoding::Linear, // Occlusion
+            TextureEncoding::SRGB    // Emissive
+        };
+
         mage::LightData packLights(const std::vector<mage::Light>& lights) {
             mage::LightData result{};
 
             result.countAndReserved[0] = static_cast<std::int32_t>(lights.size());
 
             // Temporary scene-wide ambient illumination.
-            result.ambient = { 0.075f, 0.085f, 0.10f, 0.0f };
+            result.ambient = { sceneAmbientColor.x, sceneAmbientColor.y, sceneAmbientColor.z, 0.0f };
 
             for (std::size_t i = 0; i < lights.size(); ++i) {
                 const mage::Light& light = lights[i];
@@ -112,11 +126,66 @@ namespace mage {
         shutdown();
     }
 
-    bool Renderer::init() {
+    bool Renderer::recreateTargets(int width, int height) {
+        m_SceneTarget.release();
+        m_ResolveTarget.release();
+
+        if (width <= 0 || height <= 0) {
+            return true;
+        }
+
+        if (!m_SceneTarget.create({ width, height, m_SampleCount })) {
+            Log::error(
+                "Failed to create scene framebuffer: ",
+                width, " x ", height,
+                " at ", m_SampleCount, " samples"
+            );
+            return false;
+        }
+
+        if (m_SampleCount > 1) {
+            if (!m_ResolveTarget.create({ width, height, 1 })) {
+                Log::error("Failed to create resolve framebuffer: ", width, " x ", height);
+                m_SceneTarget.release();
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    bool Renderer::hasValidTargets() const noexcept {
+        if (!m_SceneTarget.isValid() ||
+            m_SceneTarget.getWidth() != m_Width ||
+            m_SceneTarget.getHeight() != m_Height) {
+            return false;
+        }
+
+        if (!m_SceneTarget.isMultisampled()) {
+            return true;
+        }
+
+        return m_ResolveTarget.isValid() &&
+            m_ResolveTarget.getWidth() == m_Width &&
+            m_ResolveTarget.getHeight() == m_Height;
+    }
+
+    bool Renderer::init(int sampleCount) {
         if (m_Initialized) {
             Log::error("Renderer is already initialized");
             return false;
         }
+
+        const int maxSampleCount = gfx::Framebuffer::getMaxSampleCount();
+
+        if (sampleCount < 1 || sampleCount > maxSampleCount) {
+            Log::error("Unsupported MSAA sample count: ", sampleCount, " (maximum ", maxSampleCount, ")");
+            return false;
+        }
+
+        Log::info("MSAA sample count: ", sampleCount);
+
+        m_SampleCount = sampleCount;
 
         m_GlState.invalidate();
         m_GlState.resetFrameStats();
@@ -151,6 +220,20 @@ namespace mage {
                 shutdown();
                 return false;
             }
+
+            if (!m_Presentation.init()) {
+                Log::error("Failed to initialize presentation renderer");
+
+                shutdown();
+                return false;
+            }
+
+            if (m_Width > 0 && m_Height > 0) {
+                if (!recreateTargets(m_Width, m_Height)) {
+                    shutdown();
+                    return false;
+                }
+            }
         }
         catch (...) {
             shutdown();
@@ -168,6 +251,9 @@ namespace mage {
         m_Items.clear();
         m_Lights.clear();
         m_DebugLines.shutdown();
+        m_Presentation.shutdown();
+        m_SceneTarget.release();
+        m_ResolveTarget.release();
         m_FrameActive = false;
 
         m_FrameUniforms.release();
@@ -176,6 +262,7 @@ namespace mage {
         m_Width = 0;
         m_Height = 0;
         m_Wireframe = false;
+        m_SampleCount = 1;
 
         m_Materials.clear();
 
@@ -186,7 +273,7 @@ namespace mage {
         m_Meshes.clear();
 
         m_Initialized = false;
-        
+
         m_OpaqueQueue.clear();
 
         m_GlState.invalidate();
@@ -356,6 +443,15 @@ namespace mage {
             Log::error("Material references invalid resources");
 
             return {};
+        }
+
+        for (std::size_t slot = 0; slot < resource.desc.textures.size(); ++slot) {
+            const auto* texture = m_Textures.get(resource.desc.textures[slot]);
+
+            if (!texture || texture->getEncoding() != textureSlotEncodings[slot]) {
+                Log::error("Material texture slot ", slot, " has the wrong colour encoding");
+                return {};
+            }
         }
 
         const MaterialData packed = packMaterial(resource.desc.params);
@@ -611,8 +707,23 @@ namespace mage {
     }
 
     void Renderer::onResize(int width, int height) {
+        if (m_FrameActive) {
+            assert(!m_FrameActive);
+            return;
+        }
+
+        if (width == m_Width && height == m_Height) {
+            return;
+        }
+
         m_Width = width;
         m_Height = height;
+
+        if (!m_Initialized) {
+            return;
+        }
+
+        recreateTargets(width, height);
     }
 
     void Renderer::setWireframe(bool enabled) noexcept {
@@ -620,7 +731,12 @@ namespace mage {
     }
 
     bool Renderer::beginFrame(const RenderView& view) {
-        if (!m_Initialized || m_FrameActive || m_Width <= 0 || m_Height <= 0) {
+        if (!m_Initialized || m_FrameActive || m_Width <= 0 || m_Height <= 0 || !hasValidTargets()) {
+            return false;
+        }
+
+        if (!std::isfinite(view.exposure) || view.exposure < 0.0f) {
+            Log::error("RenderView exposure must be finite and non-negative");
             return false;
         }
 
@@ -775,11 +891,56 @@ namespace mage {
         m_FrameUniforms.bindBase(FrameBinding);
         m_LightUniforms.bindBase(LightBinding);
 
-        gfx::clearFrame(m_GlState, m_Width, m_Height, 0.055f, 0.075f, 0.095f, 1.0f);
+        m_SceneTarget.bind();
+
+        gfx::clearFrame(
+            m_GlState,
+            m_SceneTarget.getWidth(),
+            m_SceneTarget.getHeight(),
+            sceneClearColor.x,
+            sceneClearColor.y,
+            sceneClearColor.z,
+            1.0f
+        );
 
         m_GlState.setWireframe(m_Wireframe);
 
         executeQueue(m_OpaqueQueue);
+
+        const gfx::Framebuffer* presentationSource = &m_SceneTarget;
+
+        if (m_SceneTarget.isMultisampled()) {
+            if (!m_SceneTarget.resolveColorTo(m_ResolveTarget)) {
+                Log::error("Failed to resolve MSAA scene target");
+
+                m_Items.clear();
+                m_Lights.clear();
+                m_OpaqueQueue.clear();
+                m_DebugLines.clear();
+                m_FrameActive = false;
+
+                return false;
+            }
+
+            presentationSource = &m_ResolveTarget;
+        }
+
+        RenderState presentationState;
+        presentationState.depthTest = false;
+        presentationState.depthWrite = false;
+        presentationState.cull = CullMode::None;
+        presentationState.blend = BlendMode::Opaque;
+
+        m_GlState.setWireframe(false);
+        m_GlState.apply(presentationState);
+
+        gfx::Framebuffer::bindDefault();
+        gfx::setViewport(m_Width, m_Height);
+
+        m_Presentation.draw(*presentationSource, m_View.exposure);
+
+        ++m_Stats.drawCalls;
+        ++m_Stats.shaderBinds;
 
         if (!m_DebugLines.isEmpty()) {
             RenderState debugState;

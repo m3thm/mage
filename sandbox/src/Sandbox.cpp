@@ -19,6 +19,7 @@
 #include <mage/render/RenderView.h>
 #include <mage/gfx/DebugOutput.h>
 #include <mage/gfx/ImGuiLayer.h>
+#include <mage/core/Color.h>
 #include <imgui.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -53,6 +54,8 @@ namespace {
 		mage::AABB debugDemoBox;
 		bool showDebugLines = true;
 		bool showObjectBounds = true;
+
+		float exposure = 1.0f;
 	};
 
 	struct FrameTiming {
@@ -179,6 +182,9 @@ namespace {
 		scene.objects[pointMarkerIndex].enabled = scene.lights[pointLightIndex].enabled;
 		ImGui::Checkbox("Flashlight", &scene.flashlightEnabled);
 
+		ImGui::SeparatorText("Presentation");
+		ImGui::SliderFloat("Exposure", &scene.exposure, 0.1f, 4.0f, "%.2f");
+
 		ImGui::SeparatorText("Debug");
 		ImGui::Checkbox("Debug lines (box + line)", &scene.showDebugLines);
 		ImGui::Checkbox("Object bounds (world-space AABB)", &scene.showObjectBounds);
@@ -195,9 +201,11 @@ namespace {
 int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	using namespace mage;
 
+	constexpr int msaaSamples = 4;
+
 	Renderer renderer;
 
-	if (!renderer.init()) {
+	if (!renderer.init(msaaSamples)) {
 		return -1;
 	}
 
@@ -219,7 +227,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	TextureHandle crateTexture;
 
 	{
-		const TextureData pixels = ImageLoader::loadRGBA8(textureDir / "Wood_Crate_001_basecolor.jpg", TextureEncoding::Linear, ImageLoader::RowOrder::BottomFirst);
+		const TextureData pixels = ImageLoader::loadRGBA8(textureDir / "Wood_Crate_001_basecolor.jpg", TextureEncoding::SRGB, ImageLoader::RowOrder::BottomFirst);
 
 		if (!pixels.isValid()) {
 			Log::error("Failed to load crate image");
@@ -236,13 +244,13 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 	MaterialDesc teal;
 	teal.shader = shader;
-	teal.params.baseColor = glm::vec4(0.15f, 0.55f, 0.55f, 1.0f);
+	teal.params.baseColor = color::srgbToLinear(glm::vec4(0.15f, 0.55f, 0.55f, 1.0f));
 	teal.params.specularStrength = 0.35f;
 	teal.params.shininess = 54.0f;
 
 	MaterialDesc amber;
 	amber.shader = shader;
-	amber.params.baseColor = glm::vec4(0.84f, 0.43f, 0.12f, 1.0f);
+	amber.params.baseColor = color::srgbToLinear(glm::vec4(0.84f, 0.43f, 0.12f, 1.0f));
 	amber.params.specularStrength = 0.12f;
 	amber.params.shininess = 9.0f;
 
@@ -274,7 +282,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 	ground.shader = shader;
 
-	ground.params.baseColor = glm::vec4(0.24f, 0.28f, 0.33f, 1.0f);
+	ground.params.baseColor = color::srgbToLinear(glm::vec4(0.24f, 0.28f, 0.33f, 1.0f));
 
 	ground.params.specularStrength = 0.04f;
 	ground.params.shininess = 12.0f;
@@ -326,14 +334,14 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 	keyLight.type = mage::LightType::Directional;
 	keyLight.rayDirection =	glm::vec3(-0.55f, -0.8f, -0.7f);
-	keyLight.tint = glm::vec3(1.0f, 0.94f, 0.82f);
+	keyLight.tint = color::srgbToLinear(glm::vec3(1.0f, 0.94f, 0.82f));
 	keyLight.strength = 0.32f;
 
 	mage::Light accentLight;
 
 	accentLight.type = mage::LightType::Point;
 	accentLight.position = glm::vec3(1.6f, 1.85f, 0.6f);
-	accentLight.tint = glm::vec3(1.0f, 0.78f, 0.48f);
+	accentLight.tint = color::srgbToLinear(glm::vec3(1.0f, 0.78f, 0.48f));
 	accentLight.strength = 1.8f;
 	accentLight.falloffDistance = 4.0f;
 
@@ -371,7 +379,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 	scene.flashlight.type = LightType::Spot;
 
-	scene.flashlight.tint = glm::vec3(0.93f, 0.97f, 1.0f);
+	scene.flashlight.tint = color::srgbToLinear(glm::vec3(0.93f, 0.97f, 1.0f));
 
 	scene.flashlight.strength = 1.2f;
 	scene.flashlight.falloffDistance = 4.5f;
@@ -469,6 +477,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 			view.farPlane = camera.getFarPlane();
 
 			view.timeSeconds = elapsedTime;
+			view.exposure = scene.exposure;
 
 			if (scene.flashlightEnabled) {
 				scene.flashlight.position = camera.getPosition();
