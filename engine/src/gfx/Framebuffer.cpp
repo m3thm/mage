@@ -276,13 +276,28 @@ namespace mage::gfx {
         glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &previousReadFramebuffer);
         glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previousDrawFramebuffer);
 
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, m_Framebuffer);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, destination.m_Framebuffer);
+        const GLuint sourceFramebuffer = static_cast<GLuint>(m_Framebuffer);
+        const GLuint destinationFramebuffer = static_cast<GLuint>(destination.m_Framebuffer);
+        const GLuint previousRead = static_cast<GLuint>(previousReadFramebuffer);
+        const GLuint previousDraw = static_cast<GLuint>(previousDrawFramebuffer);
+
+        if (previousRead != sourceFramebuffer) {
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, sourceFramebuffer);
+        }
+
+        if (previousDraw != destinationFramebuffer) {
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, destinationFramebuffer);
+        }
 
         glBlitFramebuffer(0, 0, m_Width, m_Height, 0, 0, destination.m_Width, destination.m_Height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(previousReadFramebuffer));
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(previousDrawFramebuffer));
+        if (previousRead != sourceFramebuffer) {
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, previousRead);
+        }
+
+        if (previousDraw != destinationFramebuffer) {
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, previousDraw);
+        }
 
         return true;
     }
