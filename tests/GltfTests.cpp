@@ -1,4 +1,5 @@
 #include <mage/assets/GltfLoader.h>
+#include <mage/assets/ImageLoader.h>
 #include <mage/core/ModelData.h>
 
 #include <chrono>
@@ -196,6 +197,10 @@ namespace {
             });
 
             return m_Accessors.size() - 1;
+        }
+
+        std::size_t addImage(const std::vector<std::uint8_t>& bytes) {
+            return addView(bytes.data(), bytes.size());
         }
 
         std::filesystem::path write(const std::string& body) {
@@ -598,7 +603,105 @@ namespace {
             "Grandchild world transform applies its scale");
     }
 
+    // Generated 1x2 RGBA PNG: half-red on top, translucent blue below.
+    const std::vector<std::uint8_t> testPng{
+        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72,
+        68, 82, 0, 0, 0, 1, 0, 0, 0, 2, 8, 6, 0, 0,
+        0, 153, 129, 182, 39, 0, 0, 0, 16, 73, 68, 65, 84, 120,
+        156, 99, 104, 96, 96, 248, 207, 0, 196, 14, 0, 12, 194, 2,
+        191, 226, 54, 114, 192, 0, 0, 0, 0, 73, 69, 78, 68, 174,
+        66, 96, 130,
+    };
+
+    void testTextures(const std::filesystem::path& root, TestRunner& test) {
+        GltfBuilder builder(root / "textures");
+        std::size_t position = 0;
+        std::size_t normal = 0;
+        addTriangle(builder, position, normal);
+        const auto uv = builder.addVec2({ 0, 0, 1, 0, 0, 1 });
+        const auto view = builder.addImage(testPng);
+        const auto primitive = R"({"attributes":{"POSITION":)" + std::to_string(position) +
+            R"(,"NORMAL":)" + std::to_string(normal) +
+            R"(,"TEXCOORD_0":)" + std::to_string(uv) + R"(},"material":0})";
+
+        const auto scene = [&](const std::string& image, const std::string& sampler = "{}",
+            const std::string& index = "0") {
+            return onePrimitiveScene(primitive,
+                R"(,"materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":)" + index +
+                R"(},"metallicRoughnessTexture":{"index":0}},"normalTexture":{"index":1},)"
+                R"("occlusionTexture":{"index":0,"strength":0.25},"emissiveTexture":{"index":0,"texCoord":1}}],)"
+                R"("textures":[{"source":0},{"source":0,"sampler":0}],"samplers":[)" + sampler +
+                R"(],"images":[)" + image + "]");
+        };
+        const std::string embedded = R"({"mimeType":"image/png","bufferView":)" +
+            std::to_string(view) + "}";
+        const std::string uri =
+            R"({"uri":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAACCAYAAACZgbYnAAAAEElEQVR4nGNoYGD4zwDEDgAMwgK/4jZywAAAAABJRU5ErkJggg=="})";
+        const std::string sampler =
+            R"({"wrapS":33071,"wrapT":33648,"minFilter":9987,"magFilter":9728})";
+
+        WarningCapture capture;
+        const auto model = GltfLoader::load(builder.writeGlb(scene(embedded, sampler)));
+        const auto& mat = model.materials.at(0);
+        test.expect(model.images.size() == 1 && model.textures.size() == 2 &&
+            model.textures.at(0).image == model.textures.at(1).image, "Shared GLB image");
+        test.expect(mat.baseColorTexture && mat.emissiveTexture && mat.normalTexture &&
+            mat.metallicRoughnessTexture && mat.occlusionTexture &&
+            mat.baseColorTexture->encoding == TextureEncoding::SRGB &&
+            mat.emissiveTexture->encoding == TextureEncoding::SRGB &&
+            mat.normalTexture->encoding == TextureEncoding::Linear &&
+            mat.metallicRoughnessTexture->encoding == TextureEncoding::Linear &&
+            mat.occlusionTexture->encoding == TextureEncoding::Linear &&
+            mat.normalTexture->texture != mat.baseColorTexture->texture &&
+            mat.emissiveTexture->texCoord == 1 && nearFloat(mat.occlusionStrength, 0.25f),
+            "Five material slots preserve sampling semantics");
+        test.expect(capture.text().find("only TEXCOORD_0") != std::string::npos,
+            "Unsupported UV set is diagnosed");
+        const auto& defaults = model.textures.at(0).sampler;
+        const auto& custom = model.textures.at(1).sampler;
+        test.expect(defaults.wrapT == ModelWrap::Repeat && defaults.minFilter == ModelFilter::Unspecified &&
+            custom.wrapS == ModelWrap::ClampToEdge && custom.wrapT == ModelWrap::MirroredRepeat &&
+            custom.minFilter == ModelFilter::LinearMipLinear && custom.magFilter == ModelFilter::Nearest,
+            "Sampler defaults and overrides");
+
+        const auto data = GltfLoader::load(builder.write(scene(uri)));
+        const std::vector<std::uint8_t> pixels{ 128, 0, 0, 255, 0, 0, 255, 64 };
+        test.expect(data.images.at(0).pixels == pixels && model.images.at(0).pixels == pixels &&
+            model.images.at(0).width == 1 && model.images.at(0).height == 2,
+            "Top-first straight RGBA survives data URI and GLB");
+
+        const auto reject = [&](const std::string& body, const char* reason) {
+            test.throwsContaining([&] { GltfLoader::load(builder.write(body)); }, reason, reason);
+        };
+        reject(scene(uri, "{}", "9"), "failed to parse");
+        reject(scene(uri, "{}", "-1"), "texture field: index");
+        reject(scene(uri, "{}", "0.5"), "texture field: index");
+        reject(scene(uri, R"({"minFilter":0})"), "texture field: minFilter");
+        auto missingIndex = scene(uri);
+        missingIndex.erase(missingIndex.find(R"("index":0)"), 9);
+        reject(missingIndex, "texture field: baseColorTexture");
+        const auto extras = scene(uri) +
+            R"(,"extras":{"materials":[{"normalTexture":{"index":-1}}],"name":"} ] \" ["})";
+        test.expect(GltfLoader::load(builder.write(extras)).images.size() == 1,
+            "Unrelated extras and escaped quotes are skipped");
+        test.throwsContaining([&] {
+            ImageLoader::decodeRGBA8(testPng.data(), testPng.size(), TextureEncoding::Linear,
+                ImageLoader::RowOrder::TopFirst, 7);
+        }, "budget", "Reject images exceeding decoded byte limit");
+        reject(scene(uri, R"({"magFilter":9987})"), "magFilter");
+        reject(scene(uri, R"({"wrapS":42})"), "wrap mode");
+        reject(scene(uri, R"({"minFilter":42})"), "minFilter");
+        reject(scene(R"({"uri":"data:image/png;base64,AAA!"})"), "base64");
+        reject(scene(R"({"uri":"data:image/png;base64,QUJD"})"), "PNG or JPEG");
+        reject(scene(R"({"uri":"%2e%2e/escape.png"})"), "outside model directory");
+        reject(scene(R"({"uri":"missing.png"})"), "Missing image");
+        reject(scene(R"({"bufferView":)" + std::to_string(view) + "}"), "mimeType");
+        reject(scene(R"({"mimeType":"image/jpeg","bufferView":)" + std::to_string(view) + "}"),
+            "MIME type");
+    }
+
     void testMaterialParsing(const std::filesystem::path& root, TestRunner& test) {
+        writeBinaryFile(root / "normal map.png", testPng);
         GltfBuilder builder(root / "materials");
         std::size_t position = 0;
         std::size_t normal = 0;
@@ -613,7 +716,7 @@ namespace {
         const std::string body =
             std::string(R"("meshes":[{"primitives":[)") + primitive + ',' + primitive + "]}]" +
             R"(,"nodes":[{"mesh":0}],"scenes":[{"nodes":[0]}],"scene":0)" +
-            R"(,"materials":[{"name":"painted","pbrMetallicRoughness":{"baseColorFactor":[0.25,0.5,0.75,0.8],"metallicFactor":0.3,"roughnessFactor":0.7},"emissiveFactor":[0.1,0.2,0.3],"normalTexture":{"index":0,"scale":0.75},"alphaMode":"MASK","alphaCutoff":0.25,"doubleSided":true}],"textures":[{"source":0}],"images":[{"uri":"normal.png"}])";
+            R"(,"materials":[{"name":"painted","pbrMetallicRoughness":{"baseColorFactor":[0.25,0.5,0.75,0.8],"metallicFactor":0.3,"roughnessFactor":0.7},"emissiveFactor":[0.1,0.2,0.3],"normalTexture":{"index":0,"scale":0.75},"alphaMode":"MASK","alphaCutoff":0.25,"doubleSided":true}],"textures":[{"source":0}],"images":[{"uri":"normal%20map.png"}])";
 
         std::string warnings;
         ModelData model;
@@ -655,9 +758,9 @@ namespace {
         test.expect(material.alphaMode == ModelAlphaMode::Mask, "Alpha mode MASK is parsed");
         test.expect(nearFloat(material.alphaCutoff, 0.25f), "Alpha cutoff is parsed");
         test.expect(material.doubleSided, "Double-sided flag is parsed");
-        test.expect(warnings.find("texture references are not loaded yet") != std::string::npos,
-            "Unsupported texture references emit a warning");
-        test.expect(warnings.find("normal") != std::string::npos, "Material warning identifies texture use");
+        test.expect(material.normalTexture && model.images.size() == 1 &&
+            model.images.front().pixels.at(0) == 128, "Relative image URI with escaped space");
+        test.expect(warnings.find("no TEXCOORD_0") != std::string::npos, "Missing UV warning");
     }
 
     void testDefaultMaterial(const std::filesystem::path& root, TestRunner& test) {
@@ -901,6 +1004,7 @@ int main() {
     testGlb(temp.path, test);
     testSharedMeshHierarchy(temp.path, test);
     testMaterialParsing(temp.path, test);
+    testTextures(temp.path, test);
     testDefaultMaterial(temp.path, test);
     testAlphaCutoffAboveOne(temp.path, test);
     testRejections(temp.path, test);

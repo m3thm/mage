@@ -38,6 +38,30 @@ namespace mage::ImageLoader {
     TextureData loadRGBA8(const std::filesystem::path& path, TextureEncoding encoding, RowOrder rowOrder) {
         const auto encoded = readEncodedImage(path);
 
+        try {
+            return decodeRGBA8(encoded.data(), encoded.size(), encoding, rowOrder,
+                std::numeric_limits<std::size_t>::max());
+        } catch (const std::runtime_error& error) {
+            throw std::runtime_error(path.u8string() + ": " + error.what());
+        }
+    }
+
+    TextureData decodeRGBA8(const std::uint8_t* bytes, std::size_t size,
+        TextureEncoding encoding, RowOrder rowOrder, std::size_t maxDecodedBytes) {
+        if (!bytes || !size || size > std::numeric_limits<int>::max()) {
+            throw std::runtime_error("Invalid encoded image size");
+        }
+        const int length = static_cast<int>(size);
+        int width = 0;
+        int height = 0;
+        if (!stbi_info_from_memory(bytes, length, &width, &height, nullptr)) {
+            throw std::runtime_error("Invalid image header");
+        }
+        const auto expected = TextureData::byteCountFor(width, height);
+        if (!expected || expected > maxDecodedBytes) {
+            throw std::runtime_error("Image dimensions exceed decode budget");
+        }
+
         TextureData result;
         result.encoding = encoding;
 
@@ -45,8 +69,7 @@ namespace mage::ImageLoader {
 
         DecodedImage decoded(
             stbi_load_from_memory(
-                encoded.data(),
-                static_cast<int>(encoded.size()),
+                bytes, length,
                 &result.width,
                 &result.height,
                 nullptr,
@@ -55,8 +78,8 @@ namespace mage::ImageLoader {
             &stbi_image_free
         );
 
-        if (!decoded) {
-            throw std::runtime_error("Image decoding failed: " + path.u8string());
+        if (!decoded || result.width != width || result.height != height) {
+            throw std::runtime_error("Image decoding failed");
         }
 
         const auto byteCount = TextureData::byteCountFor(result.width,result.height);

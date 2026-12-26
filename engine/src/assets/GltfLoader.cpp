@@ -1,4 +1,5 @@
 #include <mage/assets/GltfLoader.h>
+#include "GltfImage.h"
 
 #include <mage/core/Log.h>
 
@@ -674,6 +675,11 @@ namespace {
 
             if (primitive.material != nullptr) {
                 result.material = resolveMaterial(*primitive.material);
+                const auto& mat = m_Model.materials[*result.material];
+                if (!uv && (mat.baseColorTexture || mat.emissiveTexture || mat.normalTexture ||
+                    mat.metallicRoughnessTexture || mat.occlusionTexture)) {
+                    warn(context + ": textured primitive has no TEXCOORD_0");
+                }
             }
 
             return result;
@@ -780,34 +786,83 @@ namespace {
             result.alphaCutoff = material.alpha_cutoff;
             result.doubleSided = material.double_sided != 0;
 
-            std::string referencedTextures;
-
-            const auto noteTexture = [&referencedTextures](
-                const cgltf_texture_view& view,
-                const char* label
-            ) {
-                if (view.texture != nullptr) {
-                    if (!referencedTextures.empty()) {
-                        referencedTextures += ", ";
-                    }
-                    referencedTextures += label;
+            const auto bind = [&](const cgltf_texture_view& view, TextureEncoding encoding,
+                const char* name) -> std::optional<ModelTextureRef> {
+                if (!view.texture) {
+                    return std::nullopt;
                 }
+                const std::string label = context + ": " + name;
+                if (view.texcoord < 0) {
+                    fail(label + ": negative texCoord");
+                }
+                if (view.texcoord != 0) {
+                    warn(label + ": retaining texCoord index but only TEXCOORD_0 is imported");
+                }
+                if (view.has_transform) {
+                    warn(label + ": KHR_texture_transform ignored, using core UVs");
+                }
+                return ModelTextureRef{ resolveTexture(*view.texture, label), view.texcoord, encoding };
             };
 
-            noteTexture(pbr.base_color_texture, "baseColor");
-            noteTexture(pbr.metallic_roughness_texture, "metallicRoughness");
-            noteTexture(material.normal_texture, "normal");
-            noteTexture(material.occlusion_texture, "occlusion");
-            noteTexture(material.emissive_texture, "emissive");
-
-            if (!referencedTextures.empty()) {
-                warn(context + ": texture references are not loaded yet (" + referencedTextures +
-                    "); material factors only");
+            result.baseColorTexture = bind(pbr.base_color_texture, TextureEncoding::SRGB, "baseColor");
+            result.emissiveTexture = bind(material.emissive_texture, TextureEncoding::SRGB, "emissive");
+            result.normalTexture = bind(material.normal_texture, TextureEncoding::Linear, "normal");
+            result.metallicRoughnessTexture = bind(pbr.metallic_roughness_texture,
+                TextureEncoding::Linear, "metallicRoughness");
+            result.occlusionTexture = bind(material.occlusion_texture, TextureEncoding::Linear, "occlusion");
+            if (result.occlusionTexture) {
+                result.occlusionStrength = material.occlusion_texture.scale;
+                if (!std::isfinite(result.occlusionStrength) || result.occlusionStrength < 0.0f ||
+                    result.occlusionStrength > 1.0f) {
+                    fail(context + ": invalid occlusion strength");
+                }
             }
 
             return result;
         }
 
+        std::size_t resolveTexture(const cgltf_texture& texture, const std::string& label) {
+            const auto found = m_TextureIndices.find(&texture);
+            if (found != m_TextureIndices.end()) {
+                return found->second;
+            }
+            if (!texture.image) {
+                fail(label + ": texture needs a core PNG/JPEG source");
+            }
+            if (texture.has_basisu || texture.has_webp) {
+                warn(label + ": using core image fallback for unsupported compressed texture");
+            }
+            warnUnappliedExtensions(label, texture.extensions, texture.extensions_count);
+            if (texture.sampler) {
+                warnUnappliedExtensions(label, texture.sampler->extensions, texture.sampler->extensions_count);
+            }
+
+            ModelTexture output;
+            try {
+                output.sampler = detail::readSampler(texture.sampler);
+                const auto entry = m_ImageIndices.emplace(texture.image, m_Model.images.size());
+                output.image = entry.first->second;
+                if (entry.second) {
+                    const auto& source = *texture.image;
+                    warnUnappliedExtensions(label, source.extensions, source.extensions_count);
+                    auto image = detail::readImage(source, std::filesystem::u8path(m_PathText), m_ImageBudget);
+                    m_ImageBudget -= image.pixels.size();
+                    m_Model.images.push_back(std::move(image));
+                }
+            } catch (const std::runtime_error& error) {
+                fail(label + ": " + error.what());
+            }
+
+            const auto index = m_Model.textures.size();
+            m_Model.textures.push_back(output);
+            m_TextureIndices.emplace(&texture, index);
+            return index;
+        }
+
+        // Borrowed parser pointers live only for this load. ModelData owns all output.
+        std::unordered_map<const cgltf_texture*, std::size_t> m_TextureIndices;
+        std::unordered_map<const cgltf_image*, std::size_t> m_ImageIndices;
+        std::size_t m_ImageBudget = 256u * 1024 * 1024;
         std::string m_PathText;
         const cgltf_data* m_Data = nullptr;
         ModelData m_Model;
@@ -830,6 +885,13 @@ ModelData load(const std::filesystem::path& path) {
     }
 
     const std::unique_ptr<cgltf_data, decltype(&cgltf_free)> data(raw, &cgltf_free);
+
+    // Inspect original tokens before treating null texture pointers as absent.
+    try {
+        detail::checkTextureFields(data->json, data->json_size);
+    } catch (const std::runtime_error& error) {
+        throwError(pathText, error.what());
+    }
 
     checkFileFeatures(*data, pathText);
 

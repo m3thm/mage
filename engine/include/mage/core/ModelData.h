@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mage/core/MeshData.h>
+#include <mage/core/TextureData.h>
 
 #include <glm/glm.hpp>
 
@@ -16,6 +17,37 @@ namespace mage {
         Blend
     };
 
+    enum class ModelWrap { Repeat, MirroredRepeat, ClampToEdge };
+    enum class ModelFilter {
+        Unspecified, Nearest, Linear, NearestMipNearest, LinearMipNearest,
+        NearestMipLinear, LinearMipLinear
+    };
+
+    struct ModelSampler {
+        ModelWrap wrapS = ModelWrap::Repeat;
+        ModelWrap wrapT = ModelWrap::Repeat;
+        ModelFilter minFilter = ModelFilter::Unspecified;
+        ModelFilter magFilter = ModelFilter::Unspecified;
+    };
+
+    // Raw top-first RGBA8. A shared image has no intrinsic sampling encoding.
+    struct ModelImage {
+        int width = 0;
+        int height = 0;
+        std::vector<std::uint8_t> pixels;
+    };
+
+    struct ModelTexture {
+        std::size_t image = 0; // Index into ModelData::images
+        ModelSampler sampler;
+    };
+
+    struct ModelTextureRef {
+        std::size_t texture = 0; // Index into ModelData::textures
+        int texCoord = 0;
+        TextureEncoding encoding = TextureEncoding::Linear;
+    };
+
     // Material values as authored in glTF. Factors are linear; do not apply
     // sRGB conversion to them.
     struct ModelMaterial {
@@ -28,6 +60,12 @@ namespace mage {
         ModelAlphaMode alphaMode = ModelAlphaMode::Opaque;
         float alphaCutoff = 0.5f;
         bool doubleSided = false;
+        float occlusionStrength = 1.0f;
+        std::optional<ModelTextureRef> baseColorTexture;
+        std::optional<ModelTextureRef> normalTexture;
+        std::optional<ModelTextureRef> metallicRoughnessTexture;
+        std::optional<ModelTextureRef> occlusionTexture;
+        std::optional<ModelTextureRef> emissiveTexture;
     };
 
     struct ModelPrimitive {
@@ -48,6 +86,8 @@ namespace mage {
         std::vector<ModelMesh> meshes;
         std::vector<ModelNode> nodes;
         std::vector<ModelMaterial> materials;
+        std::vector<ModelImage> images;
+        std::vector<ModelTexture> textures;
     };
 
 }

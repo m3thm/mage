@@ -3,6 +3,9 @@ add_library(mage_engine STATIC
     src/assets/stb_image.cpp
     src/assets/cgltf.cpp
     src/assets/GltfLoader.cpp
+    src/assets/GltfImage.cpp
+    src/assets/GltfTextureFields.cpp
+    src/assets/GltfImage.h
 
     include/mage/render/Camera.h
     include/mage/render/Light.h
