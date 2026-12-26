@@ -1,5 +1,6 @@
 #include <mage/render/Renderer.h>
 #include <mage/core/Log.h>
+#include <mage/render/ModelMaterial.h>
 #include <mage/render/UniformData.h>
 #include <mage/core/Frustum.h>
 #include <mage/core/Color.h>
@@ -183,6 +184,24 @@ void main() {
                 std::isfinite(value.w);
         }
 
+        bool isFiniteAffineTransform(const glm::mat4 & matrix) noexcept {
+            for (int column = 0; column < 4; ++column) {
+                for (int row = 0; row < 4; ++row) {
+                    if (!std::isfinite(matrix[column][row])) {
+                        return false;
+                        
+                    }
+                    
+                }
+                
+            }
+            
+            return matrix[0][3] == 0.0f &&
+                matrix[1][3] == 0.0f &&
+                matrix[2][3] == 0.0f &&
+                matrix[3][3] == 1.0f;
+        }
+
         template <typename Function>
         class ScopeExit {
         public:
@@ -190,14 +209,21 @@ void main() {
                 : m_Function(std::move(function)) {}
 
             ~ScopeExit() {
-                m_Function();
+                if (m_Active) {
+                    m_Function();
+                }
             }
 
             ScopeExit(const ScopeExit&) = delete;
             ScopeExit& operator=(const ScopeExit&) = delete;
 
+            void dismiss() noexcept {
+                m_Active = false;
+            }
+
         private:
             Function m_Function;
+            bool m_Active = true;
         };
 
         template <typename Function>
@@ -370,6 +396,7 @@ void main() {
         m_Wireframe = false;
         m_SampleCount = 1;
 
+        m_Models.clear();
         m_Materials.clear();
 
         m_DefaultTextures = {};
@@ -485,6 +512,30 @@ void main() {
         }
     }
 
+    void Renderer::destroy(ModelHandle handle) noexcept {
+        assert(!m_FrameActive);
+
+        if (m_FrameActive) {
+            return;
+        }
+
+        const auto* model = m_Models.get(handle);
+
+        if (!model) {
+            return;
+        }
+
+        for (const auto mesh : model->ownedMeshes) {
+            m_Meshes.remove(mesh);
+        }
+
+        for (const auto material : model->ownedMaterials) {
+            m_Materials.remove(material);
+        }
+
+        m_Models.remove(handle);
+    }
+
     void Renderer::destroy(TextureHandle handle) noexcept {
         assert(!m_FrameActive);
 
@@ -523,6 +574,10 @@ void main() {
 
     bool Renderer::isAlive(MeshHandle handle) const noexcept {
         return m_Meshes.contains(handle);
+    }
+
+    bool Renderer::isAlive(ModelHandle handle) const noexcept {
+        return m_Models.contains(handle);
     }
 
     std::optional<AABB> Renderer::getMeshBounds(MeshHandle handle) const noexcept {
@@ -618,6 +673,151 @@ void main() {
         }
 
         return m_Materials.add(std::move(resource));
+    }
+
+    ModelHandle Renderer::createModel(const ModelData& data, ShaderHandle shader) {
+        if (!m_Initialized || m_FrameActive) {
+            Log::error("Cannot create resources while a frame is active or the renderer is uninitialized");
+            return {};
+        }
+
+        if (!isAlive(shader)) {
+            Log::error("Cannot create model with an invalid shader");
+            return {};
+        }
+
+        std::vector<MaterialDesc> materialDescs;
+        materialDescs.reserve(data.materials.size());
+
+        for (std::size_t i = 0; i < data.materials.size(); ++i) {
+            const auto desc = makeModelMaterialDesc(data.materials[i], shader);
+
+            if (!desc.has_value()) {
+                Log::error("Invalid material ", i, " in model");
+                return {};
+            }
+
+            materialDescs.push_back(*desc);
+        }
+
+        const auto defaultMaterialDesc = makeModelMaterialDesc(ModelMaterial{}, shader);
+
+        if (!defaultMaterialDesc.has_value()) {
+            Log::error("Invalid default model material");
+            return {};
+        }
+
+        for (std::size_t nodeIndex = 0; nodeIndex < data.nodes.size(); ++nodeIndex) {
+            const auto& node = data.nodes[nodeIndex];
+
+            if (node.mesh >= data.meshes.size()) {
+                Log::error("Model node ", nodeIndex, " references an invalid mesh");
+                return {};
+            }
+
+            if (!isFiniteAffineTransform(node.world)) {
+                Log::error("Model node ", nodeIndex, " has an invalid transform");
+                return {};
+            }
+        }
+
+        for (std::size_t meshIndex = 0; meshIndex < data.meshes.size(); ++meshIndex) {
+            for (const auto& primitive : data.meshes[meshIndex].primitives) {
+                if (primitive.material.has_value() &&
+                    *primitive.material >= data.materials.size()) {
+                    Log::error("Model mesh ", meshIndex, " references an invalid material");
+                    return {};
+                }
+            }
+        }
+
+        ModelResource model;
+
+        model.ownedMaterials.reserve(data.materials.size() + 1);
+        model.nodes.reserve(data.nodes.size());
+        model.meshes.resize(data.meshes.size());
+
+        std::size_t primitiveCapacity = 0;
+
+        for (const auto& mesh : data.meshes) {
+            primitiveCapacity += mesh.primitives.size();
+        }
+
+        model.ownedMeshes.reserve(primitiveCapacity);
+
+        auto cleanup = makeScopeExit([this, &model]() noexcept {
+            for (const auto mesh : model.ownedMeshes) {
+                m_Meshes.remove(mesh);
+            }
+
+            for (const auto material : model.ownedMaterials) {
+                m_Materials.remove(material);
+            }
+            });
+
+        std::vector<MaterialHandle> materialHandles(data.materials.size());
+
+        for (std::size_t i = 0; i < data.materials.size(); ++i) {
+            if (!isModelMaterialVisible(data.materials[i])) {
+                continue;
+            }
+
+            const auto handle = createMaterial(materialDescs[i]);
+
+            if (!handle.valid()) {
+                Log::error("Failed to create model material ", i);
+                return {};
+            }
+
+            materialHandles[i] = handle;
+            model.ownedMaterials.push_back(handle);
+        }
+
+        const auto defaultMaterial = createMaterial(*defaultMaterialDesc);
+
+        if (!defaultMaterial.valid()) {
+            Log::error("Failed to create default model material");
+            return {};
+        }
+
+        model.ownedMaterials.push_back(defaultMaterial);
+
+        for (std::size_t meshIndex = 0; meshIndex < data.meshes.size(); ++meshIndex) {
+            const auto& sourceMesh = data.meshes[meshIndex];
+            auto& targetMesh = model.meshes[meshIndex];
+
+            targetMesh.primitives.reserve(sourceMesh.primitives.size());
+
+            for (const auto& sourcePrimitive : sourceMesh.primitives) {
+                const MaterialHandle material = sourcePrimitive.material.has_value()
+                    ? materialHandles[*sourcePrimitive.material]
+                    : defaultMaterial;
+
+                // Factor-only masked materials that cannot pass alphaCutoff
+                // are omitted until fragment discard is available.
+                if (!material.valid()) {
+                    continue;
+                }
+
+                const auto mesh = createMesh(sourcePrimitive.mesh);
+
+                if (!mesh.valid()) {
+                    Log::error("Failed to create GPU mesh for model mesh ", meshIndex);
+                    return {};
+                }
+
+                model.ownedMeshes.push_back(mesh);
+                targetMesh.primitives.push_back(ModelPrimitiveResource{ mesh, material });
+            }
+        }
+
+        for (const auto& node : data.nodes) {
+            model.nodes.push_back(ModelNodeResource{ node.world, node.mesh });
+        }
+
+        const ModelHandle handle = m_Models.add(std::move(model));
+        cleanup.dismiss();
+        return handle;
     }
 
     bool Renderer::createDefaultTextures() {
@@ -1176,6 +1376,47 @@ void main() {
         m_Items.push_back(item);
 
         ++m_Stats.submittedItems;
+
+        return true;
+    }
+
+    bool Renderer::submitModel(ModelHandle modelHandle, const glm::mat4& rootTransform, std::uint32_t flags) {
+        if (!m_FrameActive) {
+            return false;
+        }
+
+        const auto* model = m_Models.get(modelHandle);
+
+        if (!model || !isFiniteAffineTransform(rootTransform)) {
+            return false;
+        }
+
+        // Validate the whole submission before appending any items.
+        for (const auto& node : model->nodes) {
+            const glm::mat4 world = rootTransform * node.world;
+
+            if (node.mesh >= model->meshes.size() || !isFiniteAffineTransform(world)) {
+                return false;
+            }
+
+            for (const auto& primitive : model->meshes[node.mesh].primitives) {
+                if (!isAlive(primitive.mesh) || !isMaterialReady(primitive.material)) {
+                    return false;
+                }
+            }
+        }
+
+        for (const auto& node : model->nodes) {
+            const glm::mat4 world = rootTransform * node.world;
+
+            for (const auto& primitive : model->meshes[node.mesh].primitives) {
+                const RenderItem item{ primitive.mesh, primitive.material, world, flags };
+
+                if (!submit(item)) {
+                    return false;
+                }
+            }
+        }
 
         return true;
     }

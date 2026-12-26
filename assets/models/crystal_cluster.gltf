@@ -1,0 +1,321 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "Mage lesson 10.2 sample asset (self-authored)"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "Crystal cluster",
+      "nodes": [
+        0,
+        1,
+        2,
+        3
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "Base",
+      "mesh": 1
+    },
+    {
+      "name": "Main crystal",
+      "mesh": 0,
+      "translation": [
+        0.0,
+        0.12,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.130526,
+        0.0,
+        0.991445
+      ],
+      "scale": [
+        1.05,
+        0.95,
+        1.05
+      ]
+    },
+    {
+      "name": "Amber shard",
+      "mesh": 2,
+      "translation": [
+        0.58,
+        0.08,
+        0.16
+      ],
+      "rotation": [
+        0.0,
+        0.34202,
+        0.0,
+        0.939693
+      ],
+      "scale": [
+        0.42,
+        0.62,
+        0.42
+      ]
+    },
+    {
+      "name": "Glass shard",
+      "mesh": 3,
+      "translation": [
+        -0.52,
+        0.06,
+        -0.12
+      ],
+      "rotation": [
+        0.0,
+        -0.21644,
+        0.0,
+        0.976296
+      ],
+      "scale": [
+        0.48,
+        0.52,
+        0.48
+      ]
+    }
+  ],
+  "meshes": [
+    {
+      "name": "Crystal",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2
+          },
+          "indices": 3,
+          "material": 0
+        }
+      ]
+    },
+    {
+      "name": "Pedestal",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 4,
+            "NORMAL": 5
+          },
+          "indices": 6,
+          "material": 1
+        }
+      ]
+    },
+    {
+      "name": "Amber crystal",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2
+          },
+          "indices": 3,
+          "material": 2
+        }
+      ]
+    },
+    {
+      "name": "Glass crystal",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2
+          },
+          "indices": 3,
+          "material": 3
+        }
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "name": "Teal crystal",
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          0.08,
+          0.62,
+          0.72,
+          1.0
+        ],
+        "metallicFactor": 0.15,
+        "roughnessFactor": 0.16
+      },
+      "emissiveFactor": [
+        0.0,
+        0.025,
+        0.035
+      ]
+    },
+    {
+      "name": "Dark pedestal",
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          0.12,
+          0.13,
+          0.16,
+          1.0
+        ],
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.78
+      }
+    },
+    {
+      "name": "Amber crystal",
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          0.95,
+          0.52,
+          0.1,
+          1.0
+        ],
+        "metallicFactor": 0.25,
+        "roughnessFactor": 0.22
+      },
+      "emissiveFactor": [
+        0.035,
+        0.012,
+        0.0
+      ]
+    },
+    {
+      "name": "Glass shard",
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          0.45,
+          0.82,
+          0.95,
+          0.42
+        ],
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.08
+      },
+      "alphaMode": "BLEND",
+      "doubleSided": true
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 288,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 288,
+      "byteLength": 288,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 576,
+      "byteLength": 192,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 768,
+      "byteLength": 96,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 864,
+      "byteLength": 1152,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 2016,
+      "byteLength": 1152,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 3168,
+      "byteLength": 384,
+      "target": 34963
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 24,
+      "type": "VEC3",
+      "min": [
+        -0.55,
+        0.05,
+        -0.55
+      ],
+      "max": [
+        0.55,
+        1.55,
+        0.55
+      ]
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 24,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 24,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5125,
+      "count": 24,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 4,
+      "componentType": 5126,
+      "count": 96,
+      "type": "VEC3",
+      "min": [
+        -0.82,
+        0,
+        -0.82
+      ],
+      "max": [
+        0.82,
+        0.16,
+        0.82
+      ]
+    },
+    {
+      "bufferView": 5,
+      "componentType": 5126,
+      "count": 96,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 6,
+      "componentType": 5125,
+      "count": 96,
+      "type": "SCALAR"
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 3552,
+      "uri": "data:application/octet-stream;base64,AAAAAGZmxj8AAAAAAAAAAM3MDD/NzAw/zcwMP83MDD8AAAAAAAAAAGZmxj8AAAAAzcwMv83MDD8AAAAAAAAAAM3MDD/NzAw/AAAAAGZmxj8AAAAAAAAAAM3MDD/NzAy/zcwMv83MDD8AAAAAAAAAAGZmxj8AAAAAzcwMP83MDD8AAAAAAAAAAM3MDD/NzAy/AAAAAM3MTD0AAAAAzcwMP83MDD8AAAAAAAAAAM3MDD/NzAw/AAAAAM3MTD0AAAAAAAAAAM3MDD/NzAw/zcwMv83MDD8AAAAAAAAAAM3MTD0AAAAAzcwMv83MDD8AAAAAAAAAAM3MDD/NzAy/AAAAAM3MTD0AAAAAAAAAAM3MDD/NzAy/zcwMP83MDD8AAAAAsbUoP6mUuT6xtSg/sbUoP6mUuT6xtSg/sbUoP6mUuT6xtSg/sbUov6mUuT6xtSg/sbUov6mUuT6xtSg/sbUov6mUuT6xtSg/sbUov6mUuT6xtSi/sbUov6mUuT6xtSi/sbUov6mUuT6xtSi/sbUoP6mUuT6xtSi/sbUoP6mUuT6xtSi/sbUoP6mUuT6xtSi/oeIOP34sHb+h4g4/oeIOP34sHb+h4g4/oeIOP34sHb+h4g4/oeIOv34sHb+h4g4/oeIOv34sHb+h4g4/oeIOv34sHb+h4g4/oeIOv34sHb+h4g6/oeIOv34sHb+h4g6/oeIOv34sHb+h4g6/oeIOP34sHb+h4g6/oeIOP34sHb+h4g6/oeIOP34sHb+h4g6/AAAAPwAAgD8AAAAAAAAAPwAAgD8AAAA/AAAAPwAAgD8AAAAAAAAAPwAAgD8AAAA/AAAAPwAAgD8AAAAAAAAAPwAAgD8AAAA/AAAAPwAAgD8AAAAAAAAAPwAAgD8AAAA/AAAAPwAAgD8AAAAAAAAAPwAAgD8AAAA/AAAAPwAAgD8AAAAAAAAAPwAAgD8AAAA/AAAAPwAAgD8AAAAAAAAAPwAAgD8AAAA/AAAAPwAAgD8AAAAAAAAAPwAAgD8AAAA/AAAAAAEAAAACAAAAAwAAAAQAAAAFAAAABgAAAAcAAAAIAAAACQAAAAoAAAALAAAADAAAAA0AAAAOAAAADwAAABAAAAARAAAAEgAAABMAAAAUAAAAFQAAABYAAAAXAAAAAAAAAArXIz4AAAAAhetRPwrXIz4AAACAlG8UPwrXIz6UbxS/AAAAAAAAAAAAAAAAlG8UPwAAAACUbxS/hetRPwAAAAAAAACAhetRPwAAAAAAAACAlG8UPwAAAACUbxS/lG8UPwrXIz6UbxS/hetRPwAAAAAAAACAlG8UPwrXIz6UbxS/hetRPwrXIz4AAACAAAAAAArXIz4AAAAAlG8UPwrXIz6UbxS/Ho5nJArXIz6F61G/AAAAAAAAAAAAAAAAHo5nJAAAAACF61G/lG8UPwAAAACUbxS/lG8UPwAAAACUbxS/Ho5nJAAAAACF61G/Ho5nJArXIz6F61G/lG8UPwAAAACUbxS/Ho5nJArXIz6F61G/lG8UPwrXIz6UbxS/AAAAAArXIz4AAAAAHo5nJArXIz6F61G/lG8UvwrXIz6UbxS/AAAAAAAAAAAAAAAAlG8UvwAAAACUbxS/Ho5nJAAAAACF61G/Ho5nJAAAAACF61G/lG8UvwAAAACUbxS/lG8UvwrXIz6UbxS/Ho5nJAAAAACF61G/lG8UvwrXIz6UbxS/Ho5nJArXIz6F61G/AAAAAArXIz4AAAAAlG8UvwrXIz6UbxS/hetRvwrXIz4ejuekAAAAAAAAAAAAAAAAhetRvwAAAAAejueklG8UvwAAAACUbxS/lG8UvwAAAACUbxS/hetRvwAAAAAejuekhetRvwrXIz4ejueklG8UvwAAAACUbxS/hetRvwrXIz4ejueklG8UvwrXIz6UbxS/AAAAAArXIz4AAAAAhetRvwrXIz4ejueklG8UvwrXIz6UbxQ/AAAAAAAAAAAAAAAAlG8UvwAAAACUbxQ/hetRvwAAAAAejuekhetRvwAAAAAejueklG8UvwAAAACUbxQ/lG8UvwrXIz6UbxQ/hetRvwAAAAAejueklG8UvwrXIz6UbxQ/hetRvwrXIz4ejuekAAAAAArXIz4AAAAAlG8UvwrXIz6UbxQ/l6otpQrXIz6F61E/AAAAAAAAAAAAAAAAl6otpQAAAACF61E/lG8UvwAAAACUbxQ/lG8UvwAAAACUbxQ/l6otpQAAAACF61E/l6otpQrXIz6F61E/lG8UvwAAAACUbxQ/l6otpQrXIz6F61E/lG8UvwrXIz6UbxQ/AAAAAArXIz4AAAAAl6otpQrXIz6F61E/lG8UPwrXIz6UbxQ/AAAAAAAAAAAAAAAAlG8UPwAAAACUbxQ/l6otpQAAAACF61E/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"
+    }
+  ]
+}

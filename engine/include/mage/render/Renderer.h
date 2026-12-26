@@ -15,6 +15,7 @@
 #include <mage/gfx/GlState.h>
 #include <mage/gfx/DebugLineRenderer.h>
 #include <mage/gfx/GpuCubemap.h>
+#include <mage/core/ModelData.h>
 
 #include <vector>
 #include <cstddef>
@@ -62,17 +63,20 @@ namespace mage {
         void shutdown() noexcept;
 
         MeshHandle createMesh(const MeshData& data);
+        ModelHandle createModel(const ModelData& data, ShaderHandle shader);
         TextureHandle createTexture(const TextureData& data);
         CubemapHandle createCubemap(const CubemapData& data);
         ShaderHandle createShader(const std::filesystem::path& vertexFile, const std::filesystem::path& fragmentFile);
 
         void destroy(MeshHandle handle) noexcept;
+        void destroy(ModelHandle handle) noexcept;
         void destroy(TextureHandle handle) noexcept;
         void destroy(CubemapHandle handle) noexcept;
         void destroy(ShaderHandle handle) noexcept;
         void destroy(MaterialHandle handle) noexcept;
 
         bool isAlive(MeshHandle handle) const noexcept;
+        bool isAlive(ModelHandle handle) const noexcept;
         std::optional<AABB> getMeshBounds(MeshHandle handle) const noexcept;
         bool isAlive(TextureHandle handle) const noexcept;
         bool isAlive(CubemapHandle handle) const noexcept;
@@ -100,6 +104,15 @@ namespace mage {
         bool beginFrame(const RenderView& view);
         bool submitLight(const Light& light);
         bool submit(const RenderItem& item);
+
+        // Submits every drawable primitive of every model node. Node transforms
+        // are composed with rootTransform. Returns false without submitting
+        // anything if the model or any transform is invalid.
+        bool submitModel(
+            ModelHandle model, 
+            const glm::mat4 & rootTransform = glm::mat4{ 1.0f }, 
+            std::uint32_t flags = RenderFlags::CastsShadow);
+
         bool submitDebugLine(const glm::vec3& from, const glm::vec3& to, const glm::vec3& color);
         bool submitDebugBox(const AABB& bounds, const glm::vec3& color);
         bool endFrame();
@@ -109,6 +122,28 @@ namespace mage {
         }
 
     private:
+        struct ModelPrimitiveResource {
+            MeshHandle mesh{};
+            MaterialHandle material{};
+        };
+        
+        struct ModelMeshResource {
+            std::vector<ModelPrimitiveResource> primitives;    
+        };
+        
+        struct ModelNodeResource {
+            glm::mat4 world{ 1.0f };
+            std::size_t mesh = 0;    
+        };
+        
+        struct ModelResource {
+            std::vector<ModelMeshResource> meshes;
+            std::vector<ModelNodeResource> nodes;
+            std::vector<MeshHandle> ownedMeshes;
+            std::vector<MaterialHandle> ownedMaterials;    
+        };
+        
+        ResourcePool<ModelResource, ModelTag> m_Models;
         ResourcePool<GpuMesh, MeshTag> m_Meshes;
         ResourcePool<GpuTexture, TextureTag> m_Textures;
         ResourcePool<GpuCubemap, CubemapTag> m_Cubemaps;

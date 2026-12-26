@@ -121,6 +121,9 @@ add_library(mage_engine STATIC
 
     include/mage/core/ModelData.h
     include/mage/assets/GltfLoader.h
+    
+    include/mage/render/ModelMaterial.h
+    src/render/ModelMaterial.cpp
 )
 
 target_include_directories(mage_engine PUBLIC

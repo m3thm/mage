@@ -8,8 +8,10 @@
 #include <mage/core/Transform.h>
 #include <mage/core/Handle.h>
 #include <mage/core/MeshBuilder.h>
+#include <mage/core/ModelData.h>
 #include <mage/core/TextureData.h>
 #include <mage/core/AABB.h>
+#include <mage/assets/GltfLoader.h>
 #include <mage/assets/ImageLoader.h>
 #include <mage/render/Renderer.h>
 #include <mage/render/Camera.h>
@@ -29,6 +31,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include <exception>
 
 namespace {
 
@@ -42,6 +45,13 @@ namespace {
 		bool enabled = true;
 	};
 
+	struct SceneModel {
+		mage::ModelHandle model;
+		mage::Transform transform;
+
+		std::uint32_t flags = mage::RenderFlags::CastsShadow;
+	};
+
 	struct SceneLight {
 		mage::Light light;
 		bool enabled = true;
@@ -49,14 +59,15 @@ namespace {
 
 	struct Scene {
 		std::vector<SceneObject> objects;
+		std::vector<SceneModel> models;
 		std::vector<SceneLight> lights;
 
 		mage::Light flashlight;
 		bool flashlightEnabled = false;
 
 		mage::AABB debugDemoBox;
-		bool showDebugLines = true;
-		bool showObjectBounds = true;
+		bool showDebugLines = false;
+		bool showObjectBounds = false;
 
 		float exposure = 1.0f;
 
@@ -218,6 +229,12 @@ namespace {
 			}
 		}
 
+		for (const auto& model : scene.models) {
+			if (!renderer.submitModel(model.model, model.transform.getMatrix(), model.flags)) {
+				allAccepted = false;
+			}
+		}
+
 		if (scene.showDebugLines) {
 			const glm::vec3 markerCenter = scene.debugDemoBox.center();
 
@@ -256,8 +273,7 @@ namespace {
 		bool uiMode,
 		Scene& scene,
 		std::size_t directionalLightIndex,
-		std::size_t pointLightIndex,
-		std::size_t pointMarkerIndex) {
+		std::size_t pointLightIndex) {
 
 		ImGui::SetNextWindowPos(ImVec2(16.0f, 16.0f), ImGuiCond_Once);
 		ImGui::SetNextWindowSize(ImVec2(360.0f, 0.0f), ImGuiCond_Once);
@@ -285,7 +301,6 @@ namespace {
 		ImGui::SeparatorText("Lights");
 		ImGui::Checkbox("Directional light", &scene.lights[directionalLightIndex].enabled);
 		ImGui::Checkbox("Point light", &scene.lights[pointLightIndex].enabled);
-		scene.objects[pointMarkerIndex].enabled = scene.lights[pointLightIndex].enabled;
 		ImGui::Checkbox("Flashlight", &scene.flashlightEnabled);
 
 		ImGui::SeparatorText("Shadows");
@@ -293,8 +308,6 @@ namespace {
 			"Directional light casts shadows",
 			&scene.lights[directionalLightIndex].light.castsShadows
 		);
-		ImGui::SliderFloat("Depth bias", &scene.shadowSettings.depthBias, 0.0f, 0.005f, "%.5f");
-		ImGui::SliderFloat("Normal bias", &scene.shadowSettings.normalBias, 0.0f, 0.08f, "%.4f");
 
 		ImGui::SeparatorText("Presentation");
 		ImGui::SliderFloat("Exposure", &scene.exposure, 0.1f, 4.0f, "%.2f");
@@ -350,11 +363,29 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	const auto textureDir = root / "assets" / "textures";
 
 	const auto shader = renderer.createShader(shaderDir / "phong.vert", shaderDir / "phong.frag");
-	const auto unlitShader = renderer.createShader(shaderDir / "unlit.vert", shaderDir / "unlit.frag");
 
 	const auto mesh = renderer.createMesh(MeshBuilder::makeCube());
 
-	if (!shader.valid() || !unlitShader.valid() || !mesh.valid()) {
+	if (!shader.valid() || !mesh.valid()) {
+		return -1;
+	}
+
+	ModelHandle crystalModel;
+
+	try {
+		const ModelData crystalData = GltfLoader::load(
+			root / "assets" / "models" / "crystal_cluster.gltf"
+		);
+
+		crystalModel = renderer.createModel(crystalData, shader);
+	}
+	catch (const std::exception& error) {
+		Log::error("Failed to load crystal cluster model: ", error.what());
+		return -1;
+	}
+
+	if (!crystalModel.valid()) {
+		Log::error("Failed to create crystal cluster model");
 		return -1;
 	}
 
@@ -373,26 +404,6 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 	if (!crateTexture.valid()) {
 		Log::error("Failed to create crate texture");
-		return -1;
-	}
-
-	MaterialDesc teal;
-	teal.shader = shader;
-	teal.params.baseColor = color::srgbToLinear(glm::vec4(0.15f, 0.55f, 0.55f, 1.0f));
-	teal.params.specularStrength = 0.35f;
-	teal.params.shininess = 54.0f;
-
-	MaterialDesc amber;
-	amber.shader = shader;
-	amber.params.baseColor = color::srgbToLinear(glm::vec4(0.84f, 0.43f, 0.12f, 1.0f));
-	amber.params.specularStrength = 0.12f;
-	amber.params.shininess = 9.0f;
-
-	const auto materialA = renderer.createMaterial(teal);
-
-	const auto materialB = renderer.createMaterial(amber);
-
-	if (!materialA.valid() || !materialB.valid()) {
 		return -1;
 	}
 
@@ -427,50 +438,8 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 		return -1;
 	}
 
-	const auto quadMesh = renderer.createMesh(MeshBuilder::makeQuad());
-
-	if (!quadMesh.valid()) {
-		return -1;
-	}
-
-	const auto makeGlassMaterial = [&](const glm::vec4& tint) {
-		MaterialDesc glass;
-
-		glass.shader = unlitShader;
-		glass.state.blend = BlendMode::AlphaBlend;
-		glass.state.cull = CullMode::None;
-		glass.params.baseColor = color::srgbToLinear(tint);
-
-		return renderer.createMaterial(glass);
-	};
-
-	const auto cyanGlass = makeGlassMaterial(glm::vec4(0.20f, 0.85f, 0.95f, 0.55f));
-	const auto magentaGlass = makeGlassMaterial(glm::vec4(0.95f, 0.30f, 0.65f, 0.55f));
-	const auto amberGlass = makeGlassMaterial(glm::vec4(0.95f, 0.72f, 0.25f, 0.55f));
-
-	if (!cyanGlass.valid() || !magentaGlass.valid() || !amberGlass.valid()) {
-		return -1;
-	}
-
 	// Add the scene and application loop below.
 	Scene scene;
-
-	scene.objects.resize(2);
-
-	scene.objects[0].mesh = mesh;
-	scene.objects[0].material = materialA;
-
-	scene.objects[0].transform.setPosition(glm::vec3(-1.15f, 0.3f, 0.0f));
-	scene.objects[0].flags = mage::RenderFlags::CastsShadow;
-
-	scene.objects[1].mesh = mesh;
-	scene.objects[1].material = materialB;
-
-	scene.objects[1].transform.setPosition(glm::vec3(1.05f, 0.65f, -0.8f));
-	scene.objects[1].flags = mage::RenderFlags::CastsShadow;
-	scene.objects[1].transform.setScale(glm::vec3(0.85f, 1.4f, 0.85f));
-	scene.objects[0].transform.setRotation(glm::angleAxis(glm::radians(27.0f), glm::normalize(glm::vec3(0.4f, 1.0f, 0.15f))));
-	scene.objects[1].transform.setRotation(glm::angleAxis(glm::radians(-34.0f), glm::normalize(glm::vec3(0.3f, 1.0f, 0.5f))));
 
 	SceneObject floorObject;
 
@@ -487,31 +456,21 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	crateObject.mesh = mesh;
 	crateObject.material = crateMaterial;
 
-	crateObject.transform.setPosition(glm::vec3(0.0f, -0.45f, -2.2f));
+	crateObject.transform.setPosition(glm::vec3(-1.0f, -0.45f, -1.75f));
 	crateObject.transform.setScale(glm::vec3(1.1f));
 	crateObject.flags = mage::RenderFlags::CastsShadow;
 
 	scene.objects.push_back(crateObject);
 
-	const struct {
-		mage::MaterialHandle material;
-		glm::vec3 position;
-	} glassPanes[] = {
-		{ cyanGlass, glm::vec3(-0.35f, 0.35f, 1.6f) },
-		{ amberGlass, glm::vec3(0.35f, 0.35f, 0.8f) },
-		{ magentaGlass, glm::vec3(0.0f, 0.35f, 1.2f) }
-	};
+	SceneModel crystalObject;
 
-	for (const auto& pane : glassPanes) {
-		SceneObject paneObject;
+	crystalObject.model = crystalModel;
+	crystalObject.transform.setPosition(glm::vec3(1.0f, -1.0f, -1.75f));
+	crystalObject.transform.setRotation(glm::angleAxis(glm::radians(-18.0f), glm::vec3(0.0f, 1.0f, 0.0f)));
+	crystalObject.transform.setScale(glm::vec3(0.95f));
+	crystalObject.flags = mage::RenderFlags::CastsShadow;
 
-		paneObject.mesh = quadMesh;
-		paneObject.material = pane.material;
-		paneObject.transform.setPosition(pane.position);
-		paneObject.transform.setScale(glm::vec3(2.4f, 2.4f, 1.0f));
-
-		scene.objects.push_back(paneObject);
-	}
+	scene.models.push_back(crystalObject);
 
 	mage::Light keyLight;
 
@@ -537,30 +496,6 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 	scene.debugDemoBox.expand(accentLight.position - glm::vec3(0.25f));
 	scene.debugDemoBox.expand(accentLight.position + glm::vec3(0.25f));
-
-	MaterialDesc marker;
-
-	marker.shader = unlitShader;
-
-	marker.params.baseColor = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
-	marker.params.emissive = glm::vec4(accentLight.tint, 0.0f);
-
-	const auto markerMaterial = renderer.createMaterial(marker);
-
-	if (!markerMaterial.valid()) {
-		return -1;
-	}
-
-	SceneObject markerObject;
-
-	markerObject.mesh = mesh;
-	markerObject.material = markerMaterial;
-	markerObject.transform.setPosition(accentLight.position);
-	markerObject.transform.setScale(glm::vec3(0.14f));
-	markerObject.flags = mage::RenderFlags::CastsShadow;
-
-	const std::size_t pointMarkerIndex = scene.objects.size();
-	scene.objects.push_back(markerObject);
 
 	scene.flashlight.type = LightType::Spot;
 
@@ -644,7 +579,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 					controller.update(camera, input, deltaTime);
 				}
 
-				drawDiagnosticsPanel(frameTiming, previousStats, uiMode, scene, directionalLightIndex, pointLightIndex, pointMarkerIndex);
+				drawDiagnosticsPanel(frameTiming, previousStats, uiMode, scene, directionalLightIndex, pointLightIndex);
 		},
 
 		[&](FramebufferSize size) {

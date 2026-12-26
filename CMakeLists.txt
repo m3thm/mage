@@ -185,4 +185,20 @@ if(BUILD_TESTING)
         NAME mage_gltf_tests
         COMMAND mage_gltf_tests
     )
+
+        add_executable(mage_model_material_tests
+        tests/ModelMaterialTests.cpp
+    )
+
+    target_link_libraries(
+        mage_model_material_tests
+        PRIVATE mage_engine
+    )
+
+    mage_enable_warnings(mage_model_material_tests)
+
+    add_test(
+        NAME mage_model_material_tests
+        COMMAND mage_model_material_tests
+    )
 endif()
