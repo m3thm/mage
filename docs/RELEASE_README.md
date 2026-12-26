@@ -1,21 +1,22 @@
-# MAGE v0.8.0 - Skyboxes and Transparency
+# MAGE v0.9.0 - Shadows and Render Passes
 
 A lightweight, experimental OpenGL renderer written in modern C++. [Repository](https://github.com/m3thm/mage)
 
 ## Features
 
-- **Renderer:** centralized resource ownership and submission-based forward rendering into a linear HDR scene target.
+- **Renderer:** centralized resource ownership and submission-based forward rendering into a linear HDR scene target through fixed render passes that own their targets.
 - **HDR pipeline:** RGBA16F scene target with exposure, Reinhard tone mapping and exact sRGB display encoding in the presentation pass.
 - **Colour management:** sRGB colour textures are decoded on sampling, material and light colours are linearized before lighting, and data textures remain linear.
 - **Anti-aliasing:** optional multisampled HDR target with validated sample counts, colour resolve and automatic recreation on resize; the sandbox uses 4x MSAA.
 - **Skyboxes:** six-face cubemap loading and renderer-owned GPU cubemaps with seamless sampling. The skybox is drawn after opaque geometry with a less-or-equal depth test, depth writes disabled and rotation-only view coordinates. The sandbox generates its sky procedurally at startup.
 - **Transparency:** transparent geometry is drawn after the skybox into the linear HDR target, sorted back to front with 64-bit depth-inverted sort keys. Alpha blending uses source alpha and one-minus-source-alpha, depth testing remains enabled and depth writes are disabled for the pass; exposure, tone mapping and sRGB encoding are still applied once after blending.
+- **Shadows:** a directional shadow pass renders shadow-casting opaque objects into a 2048x2048 depth-only target with polygon offset. The opaque pass samples it with 3x3 PCF filtering, slope-scaled depth bias and normal offset bias. Only one directional light casts shadows per frame and casters opt in with a render flag.
 - **Lighting:** Phong shading with directional, point and spot lights, distance attenuation and a camera-mounted flashlight.
 - **Materials:** shader-backed materials with texture slots, render state including alpha blending, uniform buffers and unlit rendering. Phong and unlit shaders output alpha from the sampled texture multiplied by the material base-colour alpha.
 - **Geometry:** indexed procedural meshes including cube and quad builders, submeshes and local bounding boxes.
 - **Resources:** typed generational handles and automatic GPU resource cleanup.
-- **Architecture:** cross-platform application framework and executable-relative asset loading.
-- **Diagnostics:** Dear ImGui 1.93.1 overlay with frame timing, renderer statistics, light toggles, exposure control and input mode status.
+- **Architecture:** fixed shadow, opaque, skybox, transparent, presentation and debug-overlay passes driven by a data-only pass context and a narrow queue executor, plus a cross-platform application framework and executable-relative asset loading.
+- **Diagnostics:** Dear ImGui 1.93.1 overlay with frame timing, renderer statistics, light and shadow toggles, shadow bias controls, exposure control and input mode status.
 - **Debug rendering:** batched world-space lines and wire boxes, including optional object bounding-box visualization.
 - **Input modes:** F3 switches between captured-camera controls and cursor-released UI interaction.
 
@@ -44,12 +45,15 @@ Press F3 to release the cursor and interact with the Diagnostics panel. Press F3
 ## Diagnostics
 
 - **Frame:** wall-clock frame interval and frames per second, averaged over a short sampling window. This is not GPU execution time.
-- **Renderer:** submitted, queued, rendered, culled and skipped object counts, draw calls, shader/material/mesh bindings and OpenGL state changes for the last rendered frame. Opaque, skybox, transparent and active debug-line draws are included; the Dear ImGui overlay is not.
+- **Renderer:** submitted, queued, rendered, culled and skipped object counts, draw calls, shader/material/mesh bindings and OpenGL state changes for the last rendered frame. Opaque, shadow, skybox, transparent and active debug-line draws are included; the Dear ImGui overlay is not.
 - **Lights:** toggle the directional light, point light and flashlight.
+- **Shadows:** toggle shadow casting for the directional light and adjust depth bias and normal bias.
 - **Presentation:** adjust exposure from 0.10 to 4.00. Exposure scales linear scene radiance before tone mapping.
 - **Debug:** toggle the demo debug box and floor line, and world-space axis-aligned boxes for enabled scene objects.
 
-In the sandbox, scene objects are rendered into an RGBA16F HDR target with 4x MSAA and resolved into a single-sample HDR target before presentation. Each frame draws opaque items, the skybox and then the transparent queue. The presentation pass applies exposure, Reinhard tone mapping and linear-to-sRGB encoding exactly once. `GL_FRAMEBUFFER_SRGB` remains disabled so the output is not encoded twice.
+In the sandbox, scene objects are rendered into an RGBA16F HDR target with 4x MSAA and resolved into a single-sample HDR target before presentation. Each frame runs in a fixed pass order: shadow depth when enabled, opaque geometry, the skybox, the transparent queue, presentation and finally the debug overlay. The presentation pass applies exposure, Reinhard tone mapping and linear-to-sRGB encoding exactly once. `GL_FRAMEBUFFER_SRGB` remains disabled so the output is not encoded twice.
+
+When shadow casting is enabled on a directional light, the shadow pass renders opaque objects flagged as shadow casters into a 2048x2048 depth-only target from the first such light. The light-space matrix and bias settings are stored in the shared light uniform buffer, and the shadow map is bound to texture unit 5. The orthographic shadow volume is fixed around the world origin rather than fitted to the camera, and only casters whose world-space bounds intersect it are queued. The opaque pass offsets the sampling position along the surface normal, subtracts a slope-scaled depth bias and compares nine neighbouring shadow-map texels for 3x3 PCF. The default depth bias is 0.0012 and the default normal bias is 0.02. Only one directional light can cast shadows per frame, point and spot lights cannot cast shadows, transparent objects do not cast shadows and alpha-tested shadow casters are not yet supported.
 
 The skybox uses the depth test set to less-or-equal, with depth writes disabled and the view translation removed so the cube stays centred on the camera. Opaque geometry already in the depth buffer therefore occludes the sky, while the remaining background pixels show the cubemap. The skybox is drawn before transparency so transparent objects can blend over it.
 
@@ -63,9 +67,9 @@ If Mage fails to launch, check that the archive is fully extracted, the build ma
 
 ## Status
 
-Mage currently supports sorted opaque forward rendering, a back-to-front alpha-blended transparent queue, skybox rendering from cubemap resources, linear HDR rendering with exposure and tone mapping, sRGB-correct colour input and output, validated MSAA with resize-safe target recreation, resource-binding reuse, cached OpenGL state, camera frustum culling, an interactive diagnostics panel, debug-line rendering and world-space bounding-box visualization.
+Mage currently supports fixed-order render passes (shadow, opaque, skybox, transparent, presentation and debug overlay), sorted opaque forward rendering, a back-to-front alpha-blended transparent queue, skybox rendering from cubemap resources, directional shadow mapping from a 2048x2048 depth-only target with 3x3 PCF filtering, linear HDR rendering with exposure and tone mapping, sRGB-correct colour input and output, validated MSAA with resize-safe target recreation, resource-binding reuse, cached OpenGL state, camera frustum culling, an interactive diagnostics panel, debug-line rendering and world-space bounding-box visualization.
 
-The renderer supports a maximum of eight submitted lights per frame. MSAA is configured at renderer initialization; the sandbox requests 4 samples. Transparent items are sorted per object and alpha-tested materials are not yet supported. Frame-interval readings are wall-clock measurements, not GPU execution time. Passing automated builds and CPU regression tests does not guarantee runtime compatibility with every GPU, driver or operating system.
+The renderer supports a maximum of eight submitted lights per frame and one directional shadow-casting light. MSAA is configured at renderer initialization; the sandbox requests 4 samples. Transparent items are sorted per object; alpha-tested materials are not yet supported, transparent objects do not cast shadows and the directional shadow volume is fixed around the world origin. Frame-interval readings are wall-clock measurements, not GPU execution time. Passing automated builds and CPU regression tests does not guarantee runtime compatibility with every GPU, driver or operating system.
 
 ## License
 

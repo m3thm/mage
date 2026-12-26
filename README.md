@@ -4,7 +4,7 @@
 
 A lightweight, cross-platform OpenGL renderer written in C++17. Mage is a personal, learning-driven project that began with [LearnOpenGL](https://learnopengl.com/) and is evolving into an independent rendering framework, with the aim of becoming the foundation of a game engine.
 
-![Mage viewport](.github/images/mage-screenshot-0.8.0.png)
+![Mage viewport](.github/images/mage-screenshot-0.9.0.png)
 
 ## Features
 
@@ -14,12 +14,14 @@ A lightweight, cross-platform OpenGL renderer written in C++17. Mage is a person
 - **Anti-aliasing:** optional multisampled HDR target with validated sample counts, colour resolve into a single-sample target and resize-safe recreation; the sandbox requests 4x MSAA.
 - **Skyboxes:** six-face cubemap loading and renderer-owned GPU cubemaps, with a seamless skybox pass after opaque geometry using a less-or-equal depth test, depth writes disabled and rotation-only view coordinates. The sandbox generates its sky procedurally.
 - **Transparency:** transparent queue sorted back to front with 64-bit depth-inverted sort keys, alpha blending in the linear HDR target and depth writes disabled during the pass. Alpha-tested materials are not supported yet.
+- **Shadows:** directional shadow mapping into a 2048x2048 depth-only target with polygon offset, depth and normal bias and 3x3 PCF filtering. Shadow casters opt in with a render flag and only one directional light casts shadows per frame.
 - **Materials:** shader handles, fixed render state including alpha blending, texture slots, base-colour textures, emissive colour and Phong surface parameters.
 - **Resources:** renderer-owned GPU resources for meshes, textures, cubemaps and shaders, move-only RAII wrappers and typed generational handles.
 - **Uniform buffers:** separate frame, lighting and material data, with per-draw model and normal matrices.
 - **Geometry:** indexed procedural meshes including cube and quad builders, submesh ranges and local bounding boxes.
 - **Architecture:** static engine library (`mage_engine`) with a separate sandbox, input, timing, fly camera and OpenGL diagnostics.
 - **Render queues:** 64-bit opaque and transparent sort keys and resource-aware queue execution.
+- **Render passes:** fixed shadow, opaque, skybox, transparent, presentation and debug-overlay passes driven by a data-only pass context and a narrow queue executor; each pass owns its targets.
 - **State management:** cached OpenGL render state, back-face culling, blend-mode tracking and mirrored-transform handling.
 - **Visibility:** world-space bounding boxes and conservative camera frustum culling.
 - **Developer tools:** Dear ImGui 1.93.1 diagnostics panel with wall-clock frame timing, renderer statistics, light toggles, an exposure slider and UI/camera input modes.
