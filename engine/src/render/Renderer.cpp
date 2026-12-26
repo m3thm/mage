@@ -770,12 +770,6 @@ void main() {
                 canSortOpaque = false;
             }
 
-            // Only items potentially visible to this camera enter a queue.
-            if (!frustum->mayIntersect(worldBounds)) {
-                ++m_Stats.frustumCulled;
-                continue;
-            }
-
             if (shadowFrustum && !transparent &&
                 (item.flags & RenderFlags::CastsShadow) != 0 &&
                 shadowFrustum->mayIntersect(worldBounds)) {
@@ -788,6 +782,12 @@ void main() {
                 }
 
                 m_ShadowQueue.push_back({ *shadowKey, static_cast<std::uint32_t>(i) });
+            }
+
+            // Only items potentially visible to this camera enter a queue.
+            if (!frustum->mayIntersect(worldBounds)) {
+                ++m_Stats.frustumCulled;
+                continue;
             }
 
             const glm::vec4 worldCenter(worldBounds.center(), 1.0f);
