@@ -135,7 +135,7 @@ namespace mage::gfx {
             }
         );
     }
-    
+
     void GlState::setPolygonOffset(bool enabled, float factor, float units) {
         const PolygonOffsetState requested{
             enabled,
@@ -173,7 +173,10 @@ namespace mage::gfx {
         setDepthWrite(state.depthWrite);
         setCullMode(state.cull);
         setBlendMode(state.blend);
-        setPolygonOffset(state.polygonOffset, state.polygonOffsetFactor, state.polygonOffsetUnits
+        setPolygonOffset(
+            state.polygonOffset,
+            state.polygonOffsetFactor,
+            state.polygonOffsetUnits
         );
     }
 }

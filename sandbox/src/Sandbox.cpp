@@ -459,14 +459,15 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 	scene.objects[0].mesh = mesh;
 	scene.objects[0].material = materialA;
+
 	scene.objects[0].transform.setPosition(glm::vec3(-1.15f, 0.3f, 0.0f));
 	scene.objects[0].flags = mage::RenderFlags::CastsShadow;
 
 	scene.objects[1].mesh = mesh;
 	scene.objects[1].material = materialB;
+
 	scene.objects[1].transform.setPosition(glm::vec3(1.05f, 0.65f, -0.8f));
 	scene.objects[1].flags = mage::RenderFlags::CastsShadow;
-
 	scene.objects[1].transform.setScale(glm::vec3(0.85f, 1.4f, 0.85f));
 	scene.objects[0].transform.setRotation(glm::angleAxis(glm::radians(27.0f), glm::normalize(glm::vec3(0.4f, 1.0f, 0.15f))));
 	scene.objects[1].transform.setRotation(glm::angleAxis(glm::radians(-34.0f), glm::normalize(glm::vec3(0.3f, 1.0f, 0.5f))));
