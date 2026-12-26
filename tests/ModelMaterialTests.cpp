@@ -1,4 +1,5 @@
 #include <mage/render/ModelMaterial.h>
+#include <mage/core/MaskMips.h>
 
 #include <cmath>
 #include <iostream>
@@ -207,6 +208,29 @@ int main() {
             mapped.occlusionStrength = strength;
             expect(!makeModelMaterialDesc(mapped, shader), "Invalid occlusion strength rejected");
         }
+    }
+
+    {
+        ModelMaterial cutout;
+        cutout.alphaMode = ModelAlphaMode::Mask;
+        cutout.alphaCutoff = 0.63f;
+        cutout.doubleSided = true;
+        const auto desc = makeModelMaterialDesc(cutout, shader);
+        expect(desc && desc->state.blend == BlendMode::AlphaTest && desc->state.depthWrite &&
+            desc->state.depthTest && desc->state.cull == CullMode::None &&
+            near(desc->params.alphaCutoff, 0.63f), "Two-sided mask keeps depth writes and cutoff");
+        expect(maskThreshold(0.5f, 0.5f) == 255 && maskThreshold(0.3f, 0.5f) == 256 &&
+            maskThreshold(0.0f, 0.0f) == 0, "Mask threshold handles equality and constant masks");
+
+        ModelImage stripe{ 4, 2, {} };
+        for (int i = 0; i < 8; ++i) {
+            stripe.pixels.insert(stripe.pixels.end(), { 255, 0, 0,
+                static_cast<std::uint8_t>(i == 0 || i == 1 || i == 4 ? 255 : 0) });
+        }
+        const auto chain = maskMipChain(stripe, 210);
+        expect(chain.size() == 2 && chain[0].pixels.at(3) >= 210 &&
+            chain[0].pixels.at(7) == 0 && chain[1].width == 1, "Mip coverage restores a thin mask");
+        expect(stripe.pixels.at(3) == 255, "Base pixels remain unchanged");
     }
 
     std::cout << "Failures: " << failures << '\n';

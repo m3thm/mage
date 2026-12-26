@@ -15,5 +15,8 @@ void main() {
 
     float alpha = sampledColor.a * material.baseColor.a;
 
+#ifdef ALPHA_TEST
+    alpha = maskCoverage(alpha);
+#endif
     fragmentColor = vec4(appearance, alpha);
 }

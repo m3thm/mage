@@ -84,6 +84,7 @@ jobs:
 
           test -s "$runtime/shaders/material.glsl"
           test -s "$runtime/assets/models/crystal_cluster.gltf"
+          test -s "$runtime/assets/models/sun_lattice.gltf"
           test -s "$runtime/shaders/phong.vert"
           test -s "$runtime/shaders/phong.frag"
           test -s "$runtime/shaders/unlit.vert"

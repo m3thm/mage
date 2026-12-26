@@ -34,6 +34,7 @@ namespace mage {
 
         float specularStrength = 0.2f;
         float shininess = 16.0f;
+        float alphaCutoff = 0.5f;
         float normalScale = 1.0f;
         float occlusionStrength = 1.0f;
         // Negative X selects the existing constant Phong parameters.

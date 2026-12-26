@@ -4,6 +4,7 @@
 #include <mage/render/UniformData.h>
 #include <mage/core/Frustum.h>
 #include <mage/core/Color.h>
+#include <mage/core/MaskMips.h>
 
 #include "RenderPass.h"
 #include "RenderPasses.h"
@@ -88,6 +89,10 @@ namespace mage {
 #version 330 core
 
 layout(location = 0) in vec3 vertexPosition;
+#ifdef ALPHA_TEST
+layout(location = 2) in vec2 vertexUV;
+out vec2 maskUV;
+#endif
 
 const int MaxLights = 8;
 
@@ -111,6 +116,9 @@ layout(std140) uniform LightData {
 uniform mat4 uModel;
 
 void main() {
+#ifdef ALPHA_TEST
+    maskUV = vertexUV;
+#endif
     gl_Position = lighting.shadowViewProjection * uModel * vec4(vertexPosition, 1.0);
 }
 )GLSL";
@@ -118,12 +126,39 @@ void main() {
         constexpr const char* shadowFragmentSource = R"GLSL(
 #version 330 core
 
+#ifdef ALPHA_TEST
+in vec2 maskUV;
+uniform sampler2D uBaseColorMap;
+uniform float uAlphaFactor;
+uniform float uAlphaCutoff;
+#endif
 out vec4 fragmentColor;
 
 void main() {
+#ifdef ALPHA_TEST
+    if (texture(uBaseColorMap, maskUV).a * uAlphaFactor < uAlphaCutoff) {
+        discard;
+    }
+#endif
     fragmentColor = vec4(1.0);
 }
 )GLSL";
+
+        std::string withFeatures(std::string source, bool normalMapped, bool alphaTested) {
+            const auto first = source.find_first_not_of(" \r\n\t");
+            const auto end = source.find('\n', first);
+            if (end == std::string::npos || source.compare(first, 8, "#version") != 0) {
+                Log::error("Shader variants require a leading #version line");
+                return {};
+            }
+            if (normalMapped) {
+                source.insert(end + 1, "#define HAS_NORMAL_MAP 1\n");
+            }
+            if (alphaTested) {
+                source.insert(end + 1, "#define ALPHA_TEST 1\n");
+            }
+            return source;
+        }
 
         // Authored as display sRGB values; converted once for linear scene rendering.
         const glm::vec3 sceneAmbientColor = color::srgbToLinear(glm::vec3(0.075f, 0.085f, 0.10f));
@@ -386,6 +421,7 @@ void main() {
 
         m_DebugLines.shutdown();
         m_ShadowShader = ShaderProgram{};
+        m_MaskedShadowShader = ShaderProgram{};
 
         m_ShadowLightIndex = -1;
         m_ShadowViewProjection = glm::mat4(1.0f);
@@ -483,19 +519,10 @@ void main() {
         return shader;
     }
 
-    ShaderHandle Renderer::buildShader(const ShaderSources& sources, bool normalMapped) {
-        const auto defineNormalMap = [](std::string source) {
-            const auto first = source.find_first_not_of(" \r\n\t");
-            const auto end = source.find('\n', first);
-            if (end == std::string::npos || source.compare(first, 8, "#version") != 0) {
-                Log::error("Shader variants require a leading #version line");
-                return std::string{};
-            }
-            source.insert(end + 1, "#define HAS_NORMAL_MAP 1\n");
-            return source;
-        };
-        auto resource = normalMapped
-            ? ShaderProgram::fromSources(defineNormalMap(sources.vertex), defineNormalMap(sources.fragment))
+    ShaderHandle Renderer::buildShader(const ShaderSources& sources, bool normalMapped, bool alphaTested) {
+        auto resource = normalMapped || alphaTested
+            ? ShaderProgram::fromSources(withFeatures(sources.vertex, normalMapped, alphaTested),
+                withFeatures(sources.fragment, normalMapped, alphaTested))
             : ShaderProgram::fromSources(sources.vertex, sources.fragment);
 
         if (!resource.isValid()) {
@@ -599,7 +626,9 @@ void main() {
         if (!m_FrameActive && m_Shaders.contains(handle)) {
             const auto family = m_ShaderFamilies.find(handle.index);
             if (family != m_ShaderFamilies.end()) {
-                m_Shaders.remove(family->second.normalMapped);
+                for (const auto variant : family->second.variants) {
+                    m_Shaders.remove(variant);
+                }
                 m_ShaderFamilies.erase(family);
             }
             m_Shaders.remove(handle);
@@ -651,13 +680,13 @@ void main() {
             return {};
         }
 
-        if (desc.state.blend == BlendMode::AlphaTest) {
-            Log::error("Alpha-tested materials are not supported yet");
-
+        const bool masked = desc.state.blend == BlendMode::AlphaTest;
+        if (masked && (!desc.state.depthTest || !desc.state.depthWrite ||
+            !std::isfinite(desc.params.alphaCutoff) || desc.params.alphaCutoff < 0.0f)) {
+            Log::error("Cutouts require depth testing, depth writes and a valid cutoff");
             return {};
         }
-
-        if (desc.state.blend != BlendMode::Opaque && desc.state.blend != BlendMode::AlphaBlend) {
+        if (!masked && desc.state.blend != BlendMode::Opaque && desc.state.blend != BlendMode::AlphaBlend) {
             Log::error("Unsupported material blend mode");
 
             return {};
@@ -713,17 +742,31 @@ void main() {
         }
 
         const auto normalSlot = slotIndex(TextureSlot::Normal);
-        if (resource.desc.textures[normalSlot] != m_DefaultTextures[normalSlot] &&
-            m_Shaders.get(desc.shader)->hasNormalMatrix()) {
+        const bool mapped = resource.desc.textures[normalSlot] != m_DefaultTextures[normalSlot] &&
+            m_Shaders.get(desc.shader)->hasNormalMatrix();
+        if (masked && !m_MaskedShadowShader.isValid()) {
+            auto program = ShaderProgram::fromSources(withFeatures(shadowVertexSource, false, true),
+                withFeatures(shadowFragmentSource, false, true));
+            if (!program.isValid() || !program.hasModelMatrix() ||
+                !program.connectUniformBlock("LightData", LightBinding, sizeof(LightData))) {
+                Log::error("Failed to initialize cutout shadow shader");
+                return {};
+            }
+            program.activate();
+            program.write("uBaseColorMap", static_cast<int>(slotIndex(TextureSlot::BaseColor)));
+            ShaderProgram::deactivate();
+            m_MaskedShadowShader = std::move(program);
+        }
+        if (mapped || masked) {
             auto& family = m_ShaderFamilies.at(desc.shader.index);
-            if (!m_Shaders.contains(family.normalMapped)) {
-                family.normalMapped = buildShader(family.sources, true);
-                if (!family.normalMapped.valid()) {
+            auto& variant = family.variants[(mapped ? 1u : 0u) | (masked ? 2u : 0u)];
+            if (!m_Shaders.contains(variant)) {
+                variant = buildShader(family.sources, mapped, masked);
+                if (!variant.valid()) {
                     return {};
                 }
             }
-            // Queue sorting and binding must use the actual compiled program.
-            resource.desc.shader = family.normalMapped;
+            resource.desc.shader = variant;
         }
 
         const MaterialData packed = packMaterial(resource.desc.params);
@@ -821,9 +864,9 @@ void main() {
 
         // Sampling state belongs to the GL texture. Never alias different
         // encodings or sampler settings, even for the same source image.
-        using Key = std::tuple<std::size_t, TextureEncoding, ModelWrap, ModelWrap, ModelFilter, ModelFilter>;
+        using Key = std::tuple<std::size_t, TextureEncoding, ModelWrap, ModelWrap, ModelFilter, ModelFilter, int>;
         std::map<Key, TextureHandle> uploads;
-        auto resolve = [&](const ModelTextureRef& ref, std::size_t slot) -> TextureHandle {
+        auto resolve = [&](const ModelTextureRef& ref, std::size_t slot, int threshold) -> TextureHandle {
             if (ref.texture >= data.textures.size() || ref.encoding != textureSlotEncodings[slot] ||
                 ref.texCoord != 0) {
                 Log::error("Invalid model texture reference or unsupported UV set at slot ", slot);
@@ -836,10 +879,10 @@ void main() {
             }
             const auto& sampler = texture.sampler;
             const Key key{ texture.image, ref.encoding, sampler.wrapS, sampler.wrapT,
-                sampler.minFilter, sampler.magFilter };
+                sampler.minFilter, sampler.magFilter, threshold };
             auto entry = uploads.try_emplace(key);
             if (entry.second) {
-                GpuTexture gpu(data.images[texture.image], ref.encoding, sampler);
+                GpuTexture gpu(data.images[texture.image], ref.encoding, sampler, threshold);
                 if (!gpu.isValid()) {
                     return {};
                 }
@@ -855,10 +898,6 @@ void main() {
         std::vector<MaterialHandle> materialHandles(data.materials.size());
 
         for (std::size_t i = 0; i < data.materials.size(); ++i) {
-            if (!isModelMaterialVisible(data.materials[i])) {
-                continue;
-            }
-
             const auto& source = data.materials[i];
             const std::array<const std::optional<ModelTextureRef>*, slotIndex(TextureSlot::Count)> refs{
                 &source.baseColorTexture, &source.normalTexture, &source.metallicRoughnessTexture,
@@ -867,7 +906,10 @@ void main() {
             for (std::size_t slot = 0; slot < refs.size(); ++slot) {
                 if (*refs[slot]) {
                     auto& target = materialDescs[i].textures[slot];
-                    target = resolve(**refs[slot], slot);
+                    const int threshold = slot == slotIndex(TextureSlot::BaseColor) &&
+                        source.alphaMode == ModelAlphaMode::Mask
+                        ? maskThreshold(source.baseColorFactor.a, source.alphaCutoff) : 0;
+                    target = resolve(**refs[slot], slot, threshold);
                     if (!target.valid()) {
                         Log::error("Failed to upload material ", i, " texture slot ", slot);
                         return {};
@@ -905,12 +947,6 @@ void main() {
                 const MaterialHandle material = sourcePrimitive.material.has_value()
                     ? materialHandles[*sourcePrimitive.material]
                     : defaultMaterial;
-
-                // Factor-only masked materials that cannot pass alphaCutoff
-                // are omitted until fragment discard is available.
-                if (!material.valid()) {
-                    continue;
-                }
 
                 const auto mesh = createMesh(sourcePrimitive.mesh);
 
@@ -1076,6 +1112,7 @@ void main() {
                 return false;
             }
 
+            const bool masked = material->desc.state.blend == BlendMode::AlphaTest;
             const bool transparent = material->desc.state.blend == BlendMode::AlphaBlend;
 
             // Preserve submission-order requirements for opaque materials.
@@ -1087,7 +1124,7 @@ void main() {
                 (item.flags & RenderFlags::CastsShadow) != 0 &&
                 shadowFrustum->mayIntersect(worldBounds)) {
 
-                const auto shadowKey = makeShadowSortKey(item.mesh);
+                const auto shadowKey = makeShadowSortKey(item.mesh, masked, item.material);
 
                 if (!shadowKey.has_value()) {
                     Log::error("Failed to construct shadow sort key");
@@ -1118,7 +1155,7 @@ void main() {
                 continue;
             }
 
-            const auto key = makeOpaqueSortKey(material->desc.shader, item.material, item.mesh, viewDepth);
+            const auto key = makeOpaqueSortKey(material->desc.shader, item.material, item.mesh, viewDepth, masked);
 
             if (!key.has_value()) {
                 Log::error("Failed to construct opaque sort key");
@@ -1149,21 +1186,35 @@ void main() {
     }
 
     void Renderer::executeShadowQueue(const std::vector<DrawCommand>& queue, gfx::GlState&, RendererStats& stats) {
-        bool shaderActive = false;
+        const ShaderProgram* active = nullptr;
         MeshHandle currentMesh{};
-
+        MaterialHandle currentMask{};
         for (const DrawCommand& command : queue) {
             const RenderItem& item = m_Items[command.itemIndex];
             const auto* mesh = m_Meshes.get(item.mesh);
-
-            if (!mesh) {
+            const auto* material = m_Materials.get(item.material);
+            if (!mesh || !material) {
                 continue;
             }
-
-            if (!shaderActive) {
-                m_ShadowShader.activate();
-                shaderActive = true;
+            const auto& desc = material->desc;
+            const bool masked = desc.state.blend == BlendMode::AlphaTest;
+            const auto* program = masked ? &m_MaskedShadowShader : &m_ShadowShader;
+            if (program != active) {
+                program->activate();
+                active = program;
                 ++stats.shaderBinds;
+            }
+            if (masked && currentMask != item.material) {
+                constexpr auto slot = slotIndex(TextureSlot::BaseColor);
+                const auto* base = m_Textures.get(desc.textures[slot]);
+                if (!base) {
+                    continue;
+                }
+                base->bindToUnit(static_cast<unsigned int>(slot));
+                active->write("uAlphaFactor", desc.params.baseColor.a);
+                active->write("uAlphaCutoff", desc.params.alphaCutoff);
+                currentMask = item.material;
+                ++stats.materialBinds;
             }
 
             if (item.mesh != currentMesh) {
@@ -1172,7 +1223,7 @@ void main() {
                 ++stats.meshBinds;
             }
 
-            m_ShadowShader.writeModel(item.world);
+            active->writeModel(item.world);
 
             for (std::size_t s = 0; s < mesh->getSubmeshes().size(); ++s) {
                 mesh->drawBoundSubmesh(s);
@@ -1244,6 +1295,12 @@ void main() {
                     materialState.depthWrite = false;
                 }
 
+                const bool masked = materialState.blend == BlendMode::AlphaTest;
+                state.setAlphaToCoverage(masked && m_SampleCount > 1);
+                if (masked) {
+                    shader->write("uAlphaCutoff", material->desc.params.alphaCutoff);
+                    shader->write("uUseCoverage", m_SampleCount > 1 ? 1 : 0);
+                }
                 state.apply(materialState);
 
                 material->parameters.bindBase(MaterialBinding);
@@ -1300,6 +1357,7 @@ void main() {
 
             ++stats.renderedItems;
         }
+        state.setAlphaToCoverage(false);
     }
 
     bool Renderer::isAlive(MaterialHandle handle) const noexcept {

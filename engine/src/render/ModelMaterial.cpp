@@ -58,6 +58,7 @@ namespace mage {
 
         const float metallic = clampUnit(material.metallicFactor);
         const float roughness = clampUnit(material.roughnessFactor);
+        desc.params.alphaCutoff = material.alphaCutoff;
         desc.params.normalScale = material.normalScale;
         desc.params.occlusionStrength = material.occlusionStrength;
         if (material.metallicRoughnessTexture) {
@@ -74,8 +75,10 @@ namespace mage {
 
         switch (material.alphaMode) {
         case ModelAlphaMode::Opaque:
-        case ModelAlphaMode::Mask:
             desc.state.blend = BlendMode::Opaque;
+            break;
+        case ModelAlphaMode::Mask:
+            desc.state.blend = BlendMode::AlphaTest;
             break;
         case ModelAlphaMode::Blend:
             desc.state.blend = BlendMode::AlphaBlend;

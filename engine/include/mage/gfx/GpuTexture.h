@@ -12,7 +12,7 @@ namespace mage {
         GpuTexture() = default;
 
         explicit GpuTexture(const TextureData& data);
-        GpuTexture(const ModelImage& image, TextureEncoding encoding, const ModelSampler& sampler);
+        GpuTexture(const ModelImage& image, TextureEncoding encoding, const ModelSampler& sampler, int maskThreshold = 0);
         ~GpuTexture();
 
         GpuTexture(const GpuTexture&) = delete;
@@ -39,7 +39,7 @@ namespace mage {
         TextureEncoding m_Encoding = TextureEncoding::Linear;
 
         void upload(int width, int height, const std::vector<std::uint8_t>& pixels,
-            TextureEncoding encoding, const ModelSampler& sampler);
+            TextureEncoding encoding, const ModelSampler& sampler, const std::vector<ModelImage>& levels);
         void release() noexcept;
         void takeOwnership(GpuTexture& other) noexcept;
     };

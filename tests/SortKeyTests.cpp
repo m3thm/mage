@@ -90,8 +90,13 @@ int main() {
     const MeshHandle meshB{ 2, 1 };
 
     expect(less(makeShadowSortKey(meshA), makeShadowSortKey(meshB)), "Shadow mesh sorts before later mesh");
-    expect(less(makeShadowSortKey(meshA, false), makeShadowSortKey(meshA, true)), "Depth-only program sorts before alpha-test variant");
+    expect(less(makeShadowSortKey(meshA, false), makeShadowSortKey(meshA, true, material)), "Depth-only program sorts before alpha-test variant");
     expect(makeShadowSortKey(meshA, false) == makeShadowSortKey(meshA, false), "Shadow depth does not affect the key");
+    expect(!makeShadowSortKey(meshA, true), "Cutout shadows require a material");
+    expect(less(makeShadowSortKey(meshB, true, material),
+        makeShadowSortKey(meshA, true, MaterialHandle{ 1, 1 })), "Mask bindings sort before mesh");
+    expect(less(makeOpaqueSortKey(ShaderHandle{ 1023, 1 }, material, meshB, 100.0f),
+        makeOpaqueSortKey(shader, material, meshA, 0.0f, true)), "Cutouts follow opaque draws");
     expect(!makeShadowSortKey(MeshHandle{}), "Invalid shadow mesh rejected");
 
 #ifdef NDEBUG

@@ -371,6 +371,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	}
 
 	ModelHandle crystalModel;
+	ModelHandle latticeModel;
 
 	try {
 		const ModelData crystalData = GltfLoader::load(
@@ -378,14 +379,16 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 		);
 
 		crystalModel = renderer.createModel(crystalData, shader);
+		latticeModel = renderer.createModel(GltfLoader::load(
+			root / "assets" / "models" / "sun_lattice.gltf"), shader);
 	}
 	catch (const std::exception& error) {
-		Log::error("Failed to load crystal cluster model: ", error.what());
+		Log::error("Failed to load a demonstration model: ", error.what());
 		return -1;
 	}
 
-	if (!crystalModel.valid()) {
-		Log::error("Failed to create crystal cluster model");
+	if (!crystalModel.valid() || !latticeModel.valid()) {
+		Log::error("Failed to create a demonstration model");
 		return -1;
 	}
 
@@ -471,6 +474,13 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	crystalObject.flags = mage::RenderFlags::CastsShadow;
 
 	scene.models.push_back(crystalObject);
+
+	SceneModel lattice;
+	lattice.model = latticeModel;
+	lattice.transform.setPosition(glm::vec3(0.0f, -1.0f, -2.45f));
+	lattice.transform.setScale(glm::vec3(1.32f, 1.65f, 1.0f));
+	lattice.flags = mage::RenderFlags::CastsShadow;
+	scene.models.push_back(lattice);
 
 	mage::Light keyLight;
 

@@ -1,6 +1,7 @@
 #include <mage/gfx/GpuTexture.h>
 #include <mage/core/Log.h>
 #include <mage/core/ModelData.h>
+#include <mage/core/MaskMips.h>
 
 #include <glad/glad.h>
 
@@ -38,15 +39,22 @@ namespace mage {
     }
 
     GpuTexture::GpuTexture(const TextureData& data) {
-        upload(data.width, data.height, data.pixels, data.encoding, {});
+        upload(data.width, data.height, data.pixels, data.encoding, {}, {});
     }
 
-    GpuTexture::GpuTexture(const ModelImage& image, TextureEncoding encoding, const ModelSampler& sampler) {
-        upload(image.width, image.height, image.pixels, encoding, sampler);
+    GpuTexture::GpuTexture(const ModelImage& image, TextureEncoding encoding, const ModelSampler& sampler, int threshold) {
+        // Prepare CPU levels before acquiring any OpenGL resources.
+        const bool mipmapped = sampler.minFilter != ModelFilter::Linear &&
+            sampler.minFilter != ModelFilter::Nearest;
+        const bool linear = sampler.minFilter != ModelFilter::NearestMipNearest &&
+            sampler.minFilter != ModelFilter::NearestMipLinear;
+        const auto levels = mipmapped && threshold > 0 && threshold < 256
+            ? maskMipChain(image, threshold, linear) : std::vector<ModelImage>{};
+        upload(image.width, image.height, image.pixels, encoding, sampler, levels);
     }
 
     void GpuTexture::upload(int width, int height, const std::vector<std::uint8_t>& pixels,
-        TextureEncoding encoding, const ModelSampler& sampler) {
+        TextureEncoding encoding, const ModelSampler& sampler, const std::vector<ModelImage>& levels) {
         const GLint s = wrapMode(sampler.wrapS);
         const GLint t = wrapMode(sampler.wrapT);
         const GLint minFilter = filterMode(sampler.minFilter, false);
@@ -96,7 +104,13 @@ namespace mage {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, t);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minFilter);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, magFilter);
-        if (minFilter != GL_NEAREST && minFilter != GL_LINEAR) {
+        if (!levels.empty()) {
+            int level = 1;
+            for (const auto& mip : levels) {
+                glTexImage2D(GL_TEXTURE_2D, level++, storageFormat, mip.width, mip.height,
+                    0, GL_RGBA, GL_UNSIGNED_BYTE, mip.pixels.data());
+            }
+        } else if (minFilter != GL_NEAREST && minFilter != GL_LINEAR) {
             glGenerateMipmap(GL_TEXTURE_2D);
         }
         glPixelStorei(GL_UNPACK_ALIGNMENT, previousAlignment);

@@ -13,8 +13,11 @@ A lightweight, cross-platform OpenGL renderer written in C++17. Mage is a person
 - **Colour management:** sRGB colour textures are decoded by the sampler, material and light colour inputs are linearized before lighting, and data textures remain linear.
 - **Anti-aliasing:** optional multisampled HDR target with validated sample counts, colour resolve into a single-sample target and resize-safe recreation; the sandbox requests 4x MSAA.
 - **Skyboxes:** six-face cubemap loading and renderer-owned GPU cubemaps, with a seamless skybox pass after opaque geometry using a less-or-equal depth test, depth writes disabled and rotation-only view coordinates. The sandbox generates its sky procedurally.
-- **Transparency:** transparent queue sorted back to front with 64-bit depth-inverted sort keys, alpha blending in the linear HDR target and depth writes disabled during the pass. Alpha-tested materials are not supported yet.
+- **Transparency:** transparent queue sorted back to front with 64-bit depth-inverted sort keys, alpha blending in the linear HDR target and depth writes disabled during the pass.
 - **Shadows:** directional shadow mapping into a 2048x2048 depth-only target with polygon offset, depth and normal bias and 3x3 PCF filtering. Shadow casters opt in with a render flag and only one directional light casts shadows per frame.
+- **Static models:** glTF 2.0 `.gltf` and `.glb` with node transforms, PNG and JPEG textures, sampler settings and shared GPU resources. Mage uses the first UV set. Lighting uses a Phong approximation for metallic and roughness.
+- **Normal maps:** the crystal uses a tangent-space normal map. Mage generates missing tangents with MikkTSpace for normal-mapped primitives.
+- **Cutouts:** the two-sided sun lattice uses glTF `MASK`. Holes reveal the scene behind it and let light through the shadow map. With MSAA the colour pass uses alpha-to-coverage near edges. Shadow depth and single-sample rendering use a hard cutoff.
 - **Materials:** shader handles, fixed render state including alpha blending, texture slots, base-colour textures, emissive colour and Phong surface parameters.
 - **Resources:** renderer-owned GPU resources for meshes, textures, cubemaps and shaders, move-only RAII wrappers and typed generational handles.
 - **Uniform buffers:** separate frame, lighting and material data, with per-draw model and normal matrices.
@@ -27,7 +30,7 @@ A lightweight, cross-platform OpenGL renderer written in C++17. Mage is a person
 - **Developer tools:** Dear ImGui 1.93.1 diagnostics panel with wall-clock frame timing, renderer statistics, light toggles, an exposure slider and UI/camera input modes.
 - **Debug rendering:** world-space debug lines and wire boxes, including optional object bounding-box visualization, drawn on the default framebuffer after HDR presentation.
 
-Built with OpenGL 3.3 Core, C++17, GLFW, GLAD, GLM, stb_image, Dear ImGui 1.93.1 and CMake. Dependencies are included in `external/`.
+Built with OpenGL 3.3 Core, C++17, GLFW, GLAD, GLM, stb_image, cgltf, MikkTSpace, Dear ImGui 1.93.1 and CMake. Dependencies are included in `external/`.
 
 ## Platform Support
 
@@ -102,7 +105,7 @@ Camera movement and the F1/F2/L shortcuts apply only in camera mode. Press F3 to
 - [x] Dear ImGui and diagnostics
 - [x] Framebuffers, HDR, colour management, tone mapping and MSAA
 - [x] Skyboxes, transparency and shadow mapping
-- [ ] glTF loading and normal mapping
+- [x] glTF loading, normal mapping and cutout shadows
 - [ ] PBR and image-based lighting
 
 ## License

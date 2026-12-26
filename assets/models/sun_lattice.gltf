@@ -1,0 +1,131 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "Mage procedural sun lattice"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "mesh": 0
+    }
+  ],
+  "meshes": [
+    {
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2
+          },
+          "indices": 3,
+          "material": 0
+        }
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "name": "Brass sun screen",
+      "alphaMode": "MASK",
+      "alphaCutoff": 0.5,
+      "doubleSided": true,
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 0
+        },
+        "roughnessFactor": 0.45,
+        "metallicFactor": 0.65
+      }
+    }
+  ],
+  "textures": [
+    {
+      "source": 0,
+      "sampler": 0
+    }
+  ],
+  "samplers": [
+    {
+      "wrapS": 33071,
+      "wrapT": 33071,
+      "minFilter": 9987
+    }
+  ],
+  "images": [
+    {
+      "uri": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAAFEElEQVR42u1dS7bVMAzzytgpq2MhYciEA20iWXKjQSacx3VrK4m/av36+WNl3bsqSggAoogAICsA+LPqL2s9+Lv18Ld2VuTj5L8GwJsXYygh8rHyXwFg54WQSoh8vPzHADh5EYQSIp8j/xEAosDvyt+KAnKEfkf+awDEifqe/McASBj1Xfn/BUCB1yI5nJF/AIIu4Y/vpMjvlV+Nwp8qIfIb5SsAUMKXj/yLAIAunAQA5kdgdyXts1fAJCfIpaz6KSdwQhjUsWPRMkaFga6JkKlh3MhEkFMqlH0fM+/z0algl2JIlyPW4YDaF4Ncy6GoXTHht6XlYHU9m323L7GMEQ0hinq2yhlVybNvCeusZ6tC0f/9u0PmT9oU2hHGKIx/8jeuIKC1hTMTGaoYXgEApq62T4m3xx/yDu3Og7+9Q2sICI4ykkWI052Nv8B/6wiClmrgJOPXQRhVw0BQ7gBYAYBcj7Ir4K0Tw8jOMf/Pia5O9dh2BbCqYcwEzWkqtSvh1FUNlYSBqBfbMUonAE7fYxcg9DDwZJcjfh9x5zEBgNrhJ8U5W34AFMB20raoaloBnudEF+P5AXYycAjFMwHwFoi7Gckr+AH+9bB1AARGx9COQRAny3h+gN3d1pWdZIVc7KvFkh/gNEGxA4LOVq8iG58JgpamUDQATkGgSNWWAQAk/ADMmL1TcQU2Piq3YM8PgAAAAgSKxeg1oF5nZWT8N7tkDTN+CU/VVn4A9HE1BQTMhBTVRmW2+3e6d9yNX0abawwApoCgs8VsFAAUbVzOxlfopJUfgD1YUWYgYFci2xJDqDCwY7LGBQRLdCIW2EbQRFAXn44aBErj1y9scQiaClaMc3WDYBlsBkQ6GV4MWoYAKMLRW4YAOO7hRJSDXcerCxh+KZ6d1YEEbwihV6wAnm+X8TsYTk5b7OAtYUzKNNYR/rSJs5OXAAWAdn4Adr8gGgRPiZ2UhJm7jqCEH+CkyVGRvVPSzKH0A7uy0U6Fq+HZwyfdQIA57eiwQj0FjKaUdXpeVLMqdTg0ANADwGI83EmZEwGwO01dAUAAULkCcgVUnMA4gZUwMGFgCz9AEkEfTwQlFXxxKjjFoIuLQSkHX1wOTkPIxQ0haQm7vCUsTaFpCk1beNrCMxhy9WBIRsMuHg3LcOjlw6EZD894eAgiDEFgD4BQxHyEIiYkUZeTRIUmLjRxIYokZSFHEUWGKjZUsSGLBoNgBFm0IjsYuvge41MaQhBHZz4Ygb3KWvkBEA0R+WQMqe+/gx8A0fuWj0Zh+gcl/ACv7hzwIASzIpfPxh3Oqp12subDkTj9t42G5dOx++9j/+nY09AoH4/+wMejT+/kfD5er0cpACoAgKWaLfkBXEGAmLtzN74FP8AEEDjsfpbxJfwANQQEuxlJZ+O3hYHIRITKMVQDgH1ayvgBpoJgCef5WKekhB+g436byhCi8JPa+QE6Spldo+dO4+3ScjCjIWSZGGnCbzP139ISxuoncGj1Yj9z63N1HIkIJ4YNBOaO73Ci5fwAXWGMmuaNVQ0tlTOqDMFOHM4O1k+0DDW3MpUfQBWGLZM1haiSyg+g9sJdja4IQ2XTwSovvAMQ097/egBEvikArI7A2+VPdwIj35AfYFIYdLv8cYmgyB/CD9DdTxD5ZvwAin6CyDfnB3Aph94u374hJPI/yA+QI9xHvmVTaJw406bQhFHfk78VBWR9dAUAAUCUEABkXbt+A1RlB2GSFepzAAAAAElFTkSuQmCC"
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 140,
+      "uri": "data:application/octet-stream;base64,AAAAvwAAAAAAAAAAAAAAPwAAAAAAAAAAAAAAPwAAgD8AAAAAAAAAvwAAgD8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAgD8AAIA/AACAPwAAgD8AAAAAAAAAAAAAAAAAAAEAAgAAAAIAAwA="
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 48
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 48,
+      "byteLength": 48
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 96,
+      "byteLength": 32
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 128,
+      "byteLength": 12
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "count": 4,
+      "type": "VEC3",
+      "componentType": 5126,
+      "min": [
+        -0.5,
+        0,
+        0
+      ],
+      "max": [
+        0.5,
+        1,
+        0
+      ]
+    },
+    {
+      "bufferView": 1,
+      "count": 4,
+      "type": "VEC3",
+      "componentType": 5126
+    },
+    {
+      "bufferView": 2,
+      "count": 4,
+      "type": "VEC2",
+      "componentType": 5126
+    },
+    {
+      "bufferView": 3,
+      "count": 6,
+      "type": "SCALAR",
+      "componentType": 5123
+    }
+  ]
+}

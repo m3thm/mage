@@ -19,6 +19,7 @@
 
 #include <vector>
 #include <unordered_map>
+#include <array>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -151,9 +152,10 @@ namespace mage {
         ResourcePool<GpuCubemap, CubemapTag> m_Cubemaps;
         struct ShaderFamily {
             ShaderSources sources;
-            ShaderHandle normalMapped{};
+            // Index = HAS_NORMAL_MAP | (ALPHA_TEST << 1). Slot zero is the base program.
+            std::array<ShaderHandle, 4> variants{};
         };
-        ShaderHandle buildShader(const ShaderSources& sources, bool normalMapped);
+        ShaderHandle buildShader(const ShaderSources& sources, bool normalMapped, bool alphaTested = false);
         ResourcePool<ShaderProgram, ShaderTag> m_Shaders;
         // Base shader slots own their cached variants until destroy/shutdown.
         std::unordered_map<std::uint32_t, ShaderFamily> m_ShaderFamilies;
@@ -181,6 +183,7 @@ namespace mage {
         glm::mat4 m_ShadowViewProjection{ 1.0f };
 
         ShaderProgram m_ShadowShader;
+        ShaderProgram m_MaskedShadowShader;
 
         bool prepareShadow();
         bool buildQueues();

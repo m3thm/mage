@@ -27,6 +27,10 @@ Core with GL_KHR_debug.
 
 ## Demonstration Assets
 
+The sun lattice mesh and its embedded RGBA mask in
+`assets/models/sun_lattice.gltf` are procedurally generated for Mage.
+No external source images are used for this model.
+
 Wood_Crate_001_basecolor.jpg
 
 - Path: assets/textures/Wood_Crate_001_basecolor.jpg

@@ -129,6 +129,7 @@ add_library(mage_engine STATIC
     src/render/RenderPasses.cpp
 
     include/mage/core/ModelData.h
+    include/mage/core/MaskMips.h
     include/mage/assets/GltfLoader.h
     
     include/mage/render/ModelMaterial.h

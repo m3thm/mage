@@ -212,5 +212,8 @@ void main() {
         appearance += contribution;
     }
 
+#ifdef ALPHA_TEST
+    alpha = maskCoverage(alpha);
+#endif
     fragmentColor = vec4(appearance, alpha);
 }

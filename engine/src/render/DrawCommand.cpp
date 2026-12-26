@@ -7,7 +7,7 @@
 
 namespace mage {
 
-    std::optional<std::uint64_t> makeOpaqueSortKey(ShaderHandle shader, MaterialHandle material, MeshHandle mesh, float viewDepth) noexcept {
+    std::optional<std::uint64_t> makeOpaqueSortKey(ShaderHandle shader, MaterialHandle material, MeshHandle mesh, float viewDepth, bool alphaTested) noexcept {
 
         constexpr std::uint32_t maxShaderIndex = (1u << 10) - 1u;
         constexpr std::uint32_t maxResourceIndex = (1u << 16) - 1u;
@@ -31,7 +31,8 @@ namespace mage {
 
         const std::uint32_t depthKey = depthBits >> 14;
 
-        return (std::uint64_t{ shader.index } << 50) |
+        return (std::uint64_t{ alphaTested } << 60) |
+            (std::uint64_t{ shader.index } << 50) |
             (std::uint64_t{ material.index } << 34) |
             (std::uint64_t{ mesh.index } << 18) |
             std::uint64_t{ depthKey };
@@ -65,21 +66,22 @@ namespace mage {
         return (std::uint64_t{ invertedDepth } << 32) | (std::uint64_t{ material.index } << 16) | std::uint64_t{ mesh.index };
     }
 
-    std::optional<std::uint64_t> makeShadowSortKey(MeshHandle mesh, bool alphaTested) noexcept {
+    std::optional<std::uint64_t> makeShadowSortKey(MeshHandle mesh, bool alphaTested, MaterialHandle material) noexcept {
         constexpr std::uint32_t maxResourceIndex = (1u << 16) - 1u;
 
         const bool fits = mesh.index <= maxResourceIndex;
 
         assert(fits && "Shadow sort key field overflow");
 
-        if (!fits || !mesh.valid()) {
+        if (!fits || !mesh.valid() || (alphaTested && (!material.valid() || material.index > maxResourceIndex))) {
             return std::nullopt;
         }
 
         // Bits 63-60 select the depth-only program (0) or its alpha-test
-        // variant (1). Bits 47-32 hold the mesh. No depth ordering is used.
+        // variant (1). Material in bits 47-32 groups mask bindings before mesh.
         const std::uint32_t programLayer = alphaTested ? 1u : 0u;
 
-        return (std::uint64_t{ programLayer } << 60) | (std::uint64_t{ mesh.index } << 32);
+        return (std::uint64_t{ programLayer } << 60) |
+            (std::uint64_t{ alphaTested ? material.index : 0u } << 32) | mesh.index;
     }
 }

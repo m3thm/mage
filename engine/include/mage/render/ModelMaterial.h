@@ -7,7 +7,8 @@
 
 namespace mage {
 
-    // Factor-only alpha-mask visibility until fragment discard is supported.
+    // Conservative factor-only query retained for callers. The renderer always
+    // submits masks and evaluates their texture alpha per fragment.
     // Opaque and blend materials are always visible. A masked material is
     // visible only when its base-color alpha factor passes alphaCutoff.
     bool isModelMaterialVisible(const ModelMaterial& material) noexcept;
