@@ -687,6 +687,33 @@ namespace {
         test.expect(!material.doubleSided, "Default material is single-sided");
     }
 
+    void testAlphaCutoffAboveOne(const std::filesystem::path& root, TestRunner& test) {
+        GltfBuilder builder(root / "alpha_cutoff_above_one");
+        std::size_t position = 0;
+        std::size_t normal = 0;
+        addTriangle(builder, position, normal);
+
+        const std::string primitive =
+            R"({"attributes":{"POSITION":)" + std::to_string(position) +
+            R"(,"NORMAL":)" + std::to_string(normal) + R"(},"material":0})";
+
+        const ModelData model = GltfLoader::load(builder.write(onePrimitiveScene(
+            primitive,
+            R"(,"materials":[{"alphaMode":"MASK","alphaCutoff":1.5}])"
+        )));
+
+        test.expect(model.materials.size() == 1,
+            "Material with alphaCutoff above 1 is parsed");
+
+        if (!model.materials.empty()) {
+            const ModelMaterial& material = model.materials[0];
+            test.expect(material.alphaMode == ModelAlphaMode::Mask,
+                "Alpha cutoff test material uses MASK");
+            test.expect(nearFloat(material.alphaCutoff, 1.5f),
+                "Alpha cutoff above 1 is preserved");
+        }
+    }
+
     void testRejections(const std::filesystem::path& root, TestRunner& test) {
         {
             GltfBuilder builder(root / "reject_mode");
@@ -875,6 +902,7 @@ int main() {
     testSharedMeshHierarchy(temp.path, test);
     testMaterialParsing(temp.path, test);
     testDefaultMaterial(temp.path, test);
+    testAlphaCutoffAboveOne(temp.path, test);
     testRejections(temp.path, test);
     testAnimationIgnored(temp.path, test);
 

@@ -773,10 +773,8 @@ namespace {
                 fail(context + ": unsupported alpha mode");
             }
 
-            if (!std::isfinite(material.alpha_cutoff) ||
-                material.alpha_cutoff < 0.0f ||
-                material.alpha_cutoff > 1.0f) {
-                fail(context + ": alphaCutoff must be finite and between 0 and 1");
+            if (!std::isfinite(material.alpha_cutoff) || material.alpha_cutoff < 0.0f) {
+                fail(context + ": alphaCutoff must be finite and non-negative");
             }
 
             result.alphaCutoff = material.alpha_cutoff;
