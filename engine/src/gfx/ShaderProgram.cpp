@@ -5,6 +5,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <fstream>
+#include <sstream>
 #include <limits>
 #include <stdexcept>
 #include <utility>
@@ -74,6 +75,37 @@ namespace mage {
             return source;
         }
 
+        // Trusted shader assets only. Resolve quoted includes relative to the
+        // containing file, with a finite nesting and expanded-size budget.
+        std::string expandFile(const std::filesystem::path& path, int depth = 0) {
+            if (depth > 12) {
+                throw std::runtime_error("Shader include nesting exceeds limit: " + path.u8string());
+            }
+            std::istringstream lines(readSourceFile(path));
+            std::string output;
+            std::string line;
+            while (std::getline(lines, line)) {
+                const auto start = line.find_first_not_of(" \t");
+                if (start != std::string::npos && line.compare(start, 8, "#include") == 0) {
+                    const auto begin = line.find_first_not_of(" \t", start + 8);
+                    const auto end = line.find_last_not_of(" \t\r");
+                    if (begin == std::string::npos || end <= begin + 1 || line[begin] != '"' ||
+                        line.find('"', begin + 1) != end) {
+                        throw std::runtime_error("Invalid #include in " + path.u8string());
+                    }
+                    const auto relative = std::filesystem::u8path(line.substr(begin + 1, end - begin - 1));
+                    output += expandFile(path.parent_path() / relative, depth + 1);
+                } else {
+                    output += line;
+                    output += '\n';
+                }
+                if (output.size() > 4u * 1024 * 1024) {
+                    throw std::runtime_error("Expanded shader too large: " + path.u8string());
+                }
+            }
+            return output;
+        }
+
         void reportBuildLog(const BuildObject& object,
             const char* description) {
             GLint length = 0;
@@ -133,11 +165,14 @@ namespace mage {
         }
     }
 
-    ShaderProgram ShaderProgram::fromFiles(const std::filesystem::path& vertexFile, const std::filesystem::path& fragmentFile) {
-        const auto vertexText = readSourceFile(vertexFile);
-        const auto fragmentText = readSourceFile(fragmentFile);
+    ShaderSources ShaderSources::load(const std::filesystem::path& vertexFile,
+        const std::filesystem::path& fragmentFile) {
+        return { expandFile(vertexFile), expandFile(fragmentFile) };
+    }
 
-        auto program = fromSources( vertexText, fragmentText );
+    ShaderProgram ShaderProgram::fromFiles(const std::filesystem::path& vertexFile, const std::filesystem::path& fragmentFile) {
+        const auto sources = ShaderSources::load(vertexFile, fragmentFile);
+        auto program = fromSources(sources.vertex, sources.fragment);
 
         if (!program.isValid()) {
             Log::error("Shader program creation failed: ", vertexFile.u8string(), " + ", fragmentFile.u8string());

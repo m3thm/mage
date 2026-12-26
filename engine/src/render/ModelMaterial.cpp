@@ -58,6 +58,7 @@ namespace mage {
 
         const float metallic = clampUnit(material.metallicFactor);
         const float roughness = clampUnit(material.roughnessFactor);
+        desc.params.normalScale = material.normalScale;
         desc.params.occlusionStrength = material.occlusionStrength;
         if (material.metallicRoughnessTexture) {
             desc.params.metallicRoughness = { metallic, roughness };

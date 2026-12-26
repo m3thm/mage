@@ -187,12 +187,14 @@ int main() {
         ModelMaterial mapped;
         mapped.metallicFactor = 0.65f;
         mapped.roughnessFactor = 0.25f;
+        mapped.normalScale = 0.35f;
         mapped.occlusionStrength = 0.4f;
         mapped.metallicRoughnessTexture = ModelTextureRef{};
         const auto desc = makeModelMaterialDesc(mapped, shader);
         expect(desc && near(desc->params.metallicRoughness.x, 0.65f) &&
             near(desc->params.metallicRoughness.y, 0.25f),
             "Mapped material preserves the authored linear factors");
+        expect(desc && near(desc->params.normalScale, 0.35f), "Normal scale reaches the shader parameters");
         expect(desc && near(desc->params.occlusionStrength, 0.4f),
             "Occlusion strength reaches material parameters");
 

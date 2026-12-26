@@ -30,20 +30,22 @@ layout(std140) uniform LightData {
     vec4 shadowParameters;
 } lighting;
 
-layout(std140) uniform MaterialData {
-    vec4 baseColor;
-    vec4 emissive;
-    vec4 surface;
-} material;
-
-uniform sampler2D uBaseColorMap;
-uniform sampler2D uEmissiveMap;
+#include "material.glsl"
 uniform sampler2D uMetallicRoughnessMap;
 uniform sampler2D uOcclusionMap;
 uniform sampler2D uShadowMap;
 
 in vec3 surfacePosition;
-in vec3 surfaceNormal;
+uniform mat3 uNormalMatrix;
+#ifdef HAS_NORMAL_MAP
+uniform sampler2D uNormalMap;
+uniform float uNormalScale;
+#endif
+
+in vec3 objectNormal;
+#ifdef HAS_NORMAL_MAP
+in vec4 objectTangent;
+#endif
 in vec2 surfaceUV;
 
 out vec4 fragmentColor;
@@ -151,13 +153,36 @@ vec3 evaluateLight(LightRecord source, vec3 point, vec3 normal, vec3 observer, v
     return source.radiance.rgb * weight * surfaceResponse(towardSource, normal, observer, baseColor, gloss);
 }
 
+vec3 shadingNormal() {
+    vec3 n = unitVector(objectNormal);
+#ifdef HAS_NORMAL_MAP
+    // The scale test is uniform across the draw, preserving mip derivatives.
+    if (uNormalScale != 0.0) {
+        vec3 sampleN = texture(uNormalMap, surfaceUV).xyz * 2.0 - 1.0;
+        sampleN.xy *= uNormalScale;
+        vec3 t = unitVector(objectTangent.xyz - n * dot(n, objectTangent.xyz));
+        if (abs(objectTangent.w) > 0.5 && dot(t, t) > 0.0) {
+            vec3 b = sign(objectTangent.w) * cross(n, t);
+            vec3 mapped = unitVector(mat3(t, b, n) * sampleN);
+            if (dot(mapped, mapped) > 0.0) {
+                n = mapped;
+            }
+        }
+    }
+#endif
+    // Transform the complete perturbed normal once. Inverse transpose
+    // includes reflections and non-uniform scale, so do not flip TBN twice.
+    vec3 worldN = unitVector(uNormalMatrix * n);
+    return gl_FrontFacing ? worldN : -worldN;
+}
+
 void main() {
     vec4 sampledColor = texture(uBaseColorMap, surfaceUV);
 
     vec3 baseColor = sampledColor.rgb * material.baseColor.rgb;
     float alpha = sampledColor.a * material.baseColor.a;
 
-    vec3 normal = unitVector(surfaceNormal);
+    vec3 normal = shadingNormal();
 
     vec3 observer = unitVector(frame.eyeAndTime.xyz - surfacePosition);
 

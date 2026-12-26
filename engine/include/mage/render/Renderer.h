@@ -18,6 +18,7 @@
 #include <mage/core/ModelData.h>
 
 #include <vector>
+#include <unordered_map>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -148,7 +149,14 @@ namespace mage {
         ResourcePool<GpuMesh, MeshTag> m_Meshes;
         ResourcePool<GpuTexture, TextureTag> m_Textures;
         ResourcePool<GpuCubemap, CubemapTag> m_Cubemaps;
+        struct ShaderFamily {
+            ShaderSources sources;
+            ShaderHandle normalMapped{};
+        };
+        ShaderHandle buildShader(const ShaderSources& sources, bool normalMapped);
         ResourcePool<ShaderProgram, ShaderTag> m_Shaders;
+        // Base shader slots own their cached variants until destroy/shutdown.
+        std::unordered_map<std::uint32_t, ShaderFamily> m_ShaderFamilies;
         ResourcePool<Material, MaterialTag> m_Materials;
 
         MaterialTextures m_DefaultTextures{};

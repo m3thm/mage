@@ -404,6 +404,7 @@ void main() {
 
         m_DefaultTextures = {};
 
+        m_ShaderFamilies.clear();
         m_Shaders.clear();
         m_Cubemaps.clear();
         m_Textures.clear();
@@ -472,7 +473,30 @@ void main() {
             return {};
         }
 
-        auto resource = ShaderProgram::fromFiles(vertexFile, fragmentFile);
+        auto sources = ShaderSources::load(vertexFile, fragmentFile);
+        const auto shader = buildShader(sources, false);
+        if (shader.valid()) {
+            auto rollback = makeScopeExit([&]() noexcept { m_Shaders.remove(shader); });
+            m_ShaderFamilies.emplace(shader.index, ShaderFamily{ std::move(sources), {} });
+            rollback.dismiss();
+        }
+        return shader;
+    }
+
+    ShaderHandle Renderer::buildShader(const ShaderSources& sources, bool normalMapped) {
+        const auto defineNormalMap = [](std::string source) {
+            const auto first = source.find_first_not_of(" \r\n\t");
+            const auto end = source.find('\n', first);
+            if (end == std::string::npos || source.compare(first, 8, "#version") != 0) {
+                Log::error("Shader variants require a leading #version line");
+                return std::string{};
+            }
+            source.insert(end + 1, "#define HAS_NORMAL_MAP 1\n");
+            return source;
+        };
+        auto resource = normalMapped
+            ? ShaderProgram::fromSources(defineNormalMap(sources.vertex), defineNormalMap(sources.fragment))
+            : ShaderProgram::fromSources(sources.vertex, sources.fragment);
 
         if (!resource.isValid()) {
             return {};
@@ -500,6 +524,9 @@ void main() {
 
         resource.write("uEmissiveMap", static_cast<int>(slotIndex(TextureSlot::Emissive)));
         if (usesLighting) {
+            if (normalMapped) {
+                resource.write("uNormalMap", static_cast<int>(slotIndex(TextureSlot::Normal)));
+            }
             resource.write("uMetallicRoughnessMap", static_cast<int>(slotIndex(TextureSlot::MetallicRoughness)));
             resource.write("uOcclusionMap", static_cast<int>(slotIndex(TextureSlot::Occlusion)));
             resource.write("uShadowMap", static_cast<int>(ShadowMapTextureUnit));
@@ -569,7 +596,12 @@ void main() {
     void Renderer::destroy(ShaderHandle handle) noexcept {
         assert(!m_FrameActive);
 
-        if (!m_FrameActive) {
+        if (!m_FrameActive && m_Shaders.contains(handle)) {
+            const auto family = m_ShaderFamilies.find(handle.index);
+            if (family != m_ShaderFamilies.end()) {
+                m_Shaders.remove(family->second.normalMapped);
+                m_ShaderFamilies.erase(family);
+            }
             m_Shaders.remove(handle);
         }
     }
@@ -633,6 +665,7 @@ void main() {
 
         if (!isFiniteVector(desc.params.baseColor) ||
             !isFiniteVector(desc.params.emissive) ||
+            !std::isfinite(desc.params.normalScale) ||
             !std::isfinite(desc.params.occlusionStrength) ||
             desc.params.occlusionStrength < 0.0f || desc.params.occlusionStrength > 1.0f ||
             !std::isfinite(desc.params.metallicRoughness.x) ||
@@ -677,6 +710,20 @@ void main() {
                 Log::error("Material texture slot ", slot, " has the wrong colour encoding");
                 return {};
             }
+        }
+
+        const auto normalSlot = slotIndex(TextureSlot::Normal);
+        if (resource.desc.textures[normalSlot] != m_DefaultTextures[normalSlot] &&
+            m_Shaders.get(desc.shader)->hasNormalMatrix()) {
+            auto& family = m_ShaderFamilies.at(desc.shader.index);
+            if (!m_Shaders.contains(family.normalMapped)) {
+                family.normalMapped = buildShader(family.sources, true);
+                if (!family.normalMapped.valid()) {
+                    return {};
+                }
+            }
+            // Queue sorting and binding must use the actual compiled program.
+            resource.desc.shader = family.normalMapped;
         }
 
         const MaterialData packed = packMaterial(resource.desc.params);
@@ -1200,6 +1247,11 @@ void main() {
                 state.apply(materialState);
 
                 material->parameters.bindBase(MaterialBinding);
+                const auto normalSlot = slotIndex(TextureSlot::Normal);
+                if (shader->hasNormalMatrix() &&
+                    material->desc.textures[normalSlot] != m_DefaultTextures[normalSlot]) {
+                    shader->write("uNormalScale", material->desc.params.normalScale);
+                }
 
                 for (std::size_t slot = 0;
                     slot < material->desc.textures.size();

@@ -1,5 +1,6 @@
 #include <mage/assets/GltfLoader.h>
 #include "GltfImage.h"
+#include "GltfTangents.h"
 
 #include <mage/core/Log.h>
 
@@ -471,10 +472,6 @@ namespace {
 
             const cgltf_accessor* normal = cgltf_find_accessor(&primitive, cgltf_attribute_type_normal, 0);
 
-            if (normal == nullptr) {
-                fail(context + ": missing required NORMAL attribute");
-            }
-
             const cgltf_accessor* uv = cgltf_find_accessor(&primitive, cgltf_attribute_type_texcoord, 0);
 
             const cgltf_accessor* tangent = cgltf_find_accessor(&primitive, cgltf_attribute_type_tangent, 0);
@@ -485,9 +482,9 @@ namespace {
                 fail(context + ": POSITION must be a non-normalized FLOAT VEC3 accessor");
             }
 
-            if (normal->type != cgltf_type_vec3 ||
+            if (normal && (normal->type != cgltf_type_vec3 ||
                 normal->component_type != cgltf_component_type_r_32f ||
-                normal->normalized) {
+                normal->normalized)) {
                 fail(context + ": NORMAL must be a non-normalized FLOAT VEC3 accessor");
             }
 
@@ -521,7 +518,7 @@ namespace {
                 fail(context + ": vertex count exceeds 32-bit index limits");
             }
 
-            if (normal->count != vertexCount) {
+            if (normal && normal->count != vertexCount) {
                 fail(context + ": NORMAL count does not match POSITION count");
             }
 
@@ -548,16 +545,18 @@ namespace {
                 };
             }
 
-            const std::vector<float> normals = unpackFloats(*normal, 3, context, "NORMAL");
+            if (normal) {
+                const std::vector<float> normals = unpackFloats(*normal, 3, context, "NORMAL");
 
-            for (std::size_t i = 0; i < vertexCountSize; ++i) {
-                glm::vec3 normalized;
+                for (std::size_t i = 0; i < vertexCountSize; ++i) {
+                    glm::vec3 normalized;
 
-                if (!normalizeVector(normals.data() + i * 3, normalized)) {
-                    fail(context + ": NORMAL contains a zero-length vector at vertex " + std::to_string(i));
+                    if (!normalizeVector(normals.data() + i * 3, normalized)) {
+                        fail(context + ": NORMAL contains a zero-length vector at vertex " + std::to_string(i));
+                    }
+
+                    meshData.vertices[i].normal = normalized;
                 }
-
-                meshData.vertices[i].normal = normalized;
             }
 
             if (uv != nullptr) {
@@ -569,7 +568,7 @@ namespace {
                 }
             }
 
-            if (tangent != nullptr) {
+            if (normal && tangent) {
                 const std::vector<float> tangents = unpackFloats(*tangent, 4, context, "TANGENT");
 
                 for (std::size_t i = 0; i < vertexCountSize; ++i) {
@@ -581,6 +580,10 @@ namespace {
                             std::to_string(i));
                     }
 
+                    if (std::abs(tangents[offset + 3]) != 1.0f ||
+                        std::abs(glm::dot(direction, meshData.vertices[i].normal)) > 0.99999f) {
+                        fail(context + ": invalid TANGENT sign or direction at vertex " + std::to_string(i));
+                    }
                     meshData.vertices[i].tangent = glm::vec4{
                         direction,
                         tangents[offset + 3]
@@ -659,6 +662,17 @@ namespace {
                 }
             }
 
+            if (!normal) {
+                if (tangent) {
+                    warn(context + ": ignoring TANGENT because NORMAL is absent");
+                }
+                try {
+                    detail::generateFlatNormals(meshData);
+                } catch (const std::runtime_error& error) {
+                    fail(context + ": " + error.what());
+                }
+            }
+
             meshData.submeshes.push_back(Submesh{
                 0,
                 static_cast<std::uint32_t>(meshData.indices.size()),
@@ -676,6 +690,15 @@ namespace {
             if (primitive.material != nullptr) {
                 result.material = resolveMaterial(*primitive.material);
                 const auto& mat = m_Model.materials[*result.material];
+                if (mat.normalTexture && mat.normalTexture->texCoord == 0) {
+                    if (!uv) {
+                        for (auto& vertex : result.mesh.vertices) {
+                            vertex.tangent = glm::vec4(0.0f);
+                        }
+                    } else if ((!normal || !tangent) && !detail::generateTangents(result.mesh)) {
+                        warn(context + ": tangent generation failed or degenerate input; using geometric normals");
+                    }
+                }
                 if (!uv && (mat.baseColorTexture || mat.emissiveTexture || mat.normalTexture ||
                     mat.metallicRoughnessTexture || mat.occlusionTexture)) {
                     warn(context + ": textured primitive has no TEXCOORD_0");

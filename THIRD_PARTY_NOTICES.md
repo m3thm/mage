@@ -7,6 +7,7 @@ supersede these terms.
 
 ## Components
 
+- MikkTSpace: https://github.com/mmikk/MikkTSpace - zlib-style license (commit 3e895b49d05ea07e4c2133156cfa94369e19e409)
 - GLFW: https://github.com/glfw/glfw - zlib
 - GLM: https://github.com/g-truc/glm - MIT selected
 - stb_image: https://github.com/nothings/stb - MIT selected
@@ -36,6 +37,34 @@ Wood_Crate_001_basecolor.jpg
 Mage generates its default 1x1 fallback textures at runtime:
 white sRGB colour, flat normal (128, 128, 255) and white linear
 data textures. No external image files are used for these textures.
+
+The two embedded PNGs in assets/models/crystal_cluster.gltf are
+procedurally generated colour and tangent-space normal patterns.
+
+## MikkTSpace
+
+Unmodified source files in `external/mikktspace/` (LF hashes)
+
+- `mikktspace.c` SHA-256 `de87e74107df766ce68108801262bd8d53899414236b59810509a8fc2a51e288`
+- `mikktspace.h` SHA-256 `17fc433894f24c73753d548086cc4d8c5c0379f4a6edfb98b5da243e4f0bc3d0`
+
+Copyright (C) 2011 by Morten S. Mikkelsen
+
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+claim that you wrote the original software. If you use this software
+in a product, an acknowledgment in the product documentation would be
+appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
 
 ## GLFW - zlib
 

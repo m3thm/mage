@@ -613,6 +613,51 @@ namespace {
         66, 96, 130,
     };
 
+    void testTangentFrames(const std::filesystem::path& root, TestRunner& test) {
+        writeBinaryFile(root / "frame.png", testPng);
+        const auto load = [&](bool collapsed, float authoredSign, bool zeroArea = false) {
+            GltfBuilder builder(root / "frames");
+            builder.addVec3({ 0,0,0, 1,0,0, 0,1,0, zeroArea ? 0.0f : 1.0f,1,0 });
+            builder.addVec3({ 0,0,1, 0,0,1, 0,0,1, 0,0,1 });
+            builder.addVec2({ 0,0, 1,0, 0,1, collapsed ? 1.0f : 0.0f,0 });
+            builder.addIndices({ 0,1,2, 2,1,3 }, 5123);
+            std::string attributes = R"("POSITION":0,"NORMAL":1,"TEXCOORD_0":2)";
+            if (authoredSign != 0) {
+                builder.addVec4({ 1,0,0,authoredSign, 1,0,0,authoredSign,
+                    1,0,0,authoredSign, 1,0,0,authoredSign });
+                attributes += R"(,"TANGENT":4)";
+            }
+            const auto body = onePrimitiveScene(
+                R"({"attributes":{)" + attributes + R"(},"indices":3,"material":0})",
+                R"(,"materials":[{"normalTexture":{"index":0,"scale":0.3}}],)"
+                R"("textures":[{"source":0}],"images":[{"uri":"frame.png"}])");
+            auto model = GltfLoader::load(builder.write(body));
+            return std::move(model.meshes.at(0).primitives.at(0).mesh);
+        };
+
+        const auto split = load(false, 0);
+        test.expect(split.vertices.size() == 6 && split.indices.size() == 6 &&
+            split.indices[1] != split.indices[4] && split.indices[2] != split.indices[3],
+            "Shared mirrored corners split without changing the triangle count");
+        const auto& a = split.vertices.at(split.indices.at(1));
+        const auto& b = split.vertices.at(split.indices.at(4));
+        test.expect(nearVec3(a.position, b.position) && a.tangent.w == -b.tangent.w &&
+            std::abs(a.tangent.w) == 1.0f && nearFloat(glm::dot(a.normal, glm::vec3(a.tangent)), 0.0f),
+            "Opposite UV orientations retain opposite handedness");
+
+        const auto authored = load(false, -1);
+        test.expect(authored.vertices.size() == 4 && authored.vertices[0].tangent.w == -1.0f,
+            "Authored tangents take precedence");
+        test.throwsContaining([&] { load(false, 0.5f); }, "invalid TANGENT", "Reject invalid sign");
+
+        WarningCapture capture;
+        const auto collapsed = load(true, 0);
+        const auto flat = load(false, 0, true);
+        test.expect(collapsed.vertices.at(0).tangent.w == 0 && flat.vertices.at(0).tangent.w == 0 &&
+            capture.text().find("geometric normals") != std::string::npos,
+            "Degenerate UVs or positions disable generated tangents safely");
+    }
+
     void testTextures(const std::filesystem::path& root, TestRunner& test) {
         GltfBuilder builder(root / "textures");
         std::size_t position = 0;
@@ -838,7 +883,7 @@ namespace {
         }
 
         {
-            GltfBuilder builder(root / "reject_missing_normal");
+            GltfBuilder builder(root / "flat_normal");
             const std::size_t position = builder.addVec3({
                 0.0f, 0.0f, 0.0f,
                 1.0f, 0.0f, 0.0f,
@@ -848,11 +893,10 @@ namespace {
                 R"({"attributes":{"POSITION":)" + std::to_string(position) + "}}";
 
             const auto path = builder.write(onePrimitiveScene(primitive));
-            test.throwsContaining(
-                [&path] { (void)GltfLoader::load(path); },
-                "NORMAL",
-                "Rejects missing normals"
-            );
+            const auto model = GltfLoader::load(path);
+            const auto& mesh = model.meshes.at(0).primitives.at(0).mesh;
+            test.expect(nearVec3(mesh.vertices.at(0).normal, glm::vec3(0, 0, 1)),
+                "Missing normals use flat face normals");
         }
 
         {
@@ -1005,6 +1049,7 @@ int main() {
     testSharedMeshHierarchy(temp.path, test);
     testMaterialParsing(temp.path, test);
     testTextures(temp.path, test);
+    testTangentFrames(temp.path, test);
     testDefaultMaterial(temp.path, test);
     testAlphaCutoffAboveOne(temp.path, test);
     testRejections(temp.path, test);
