@@ -784,7 +784,6 @@ void main() {
                 m_ShadowQueue.push_back({ *shadowKey, static_cast<std::uint32_t>(i) });
             }
 
-            // Only items potentially visible to this camera enter a queue.
             if (!frustum->mayIntersect(worldBounds)) {
                 ++m_Stats.frustumCulled;
                 continue;
