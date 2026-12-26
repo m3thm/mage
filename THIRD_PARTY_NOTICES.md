@@ -7,9 +7,12 @@ supersede these terms.
 
 ## Components
 
+- MikkTSpace: https://github.com/mmikk/MikkTSpace - zlib-style license (commit 3e895b49d05ea07e4c2133156cfa94369e19e409)
 - GLFW: https://github.com/glfw/glfw - zlib
 - GLM: https://github.com/g-truc/glm - MIT selected
 - stb_image: https://github.com/nothings/stb - MIT selected
+- cgltf v1.15: https://github.com/jkuhlmann/cgltf - MIT (tag v1.15, commit 360db1a95480fe102ae9c69b27c5d101167ff5ba; `cgltf.h` SHA-256 `e378a21c084bf1f288bb799de827bb26906efb024255f1ecf1705ea13f11c6ec`)
+- cgltf embedded jsmn: https://github.com/zserge/jsmn - MIT (bundled in `cgltf.h`)
 - GLAD: https://github.com/Dav1dde/glad - MIT generator
 - Generated GLAD loader: CC0 1.0 selected
 - Khronos registry specifications: Apache 2.0
@@ -24,6 +27,10 @@ Core with GL_KHR_debug.
 
 ## Demonstration Assets
 
+The sun lattice mesh and its embedded RGBA mask in
+`assets/models/sun_lattice.gltf` are procedurally generated for Mage.
+No external source images are used for this model.
+
 Wood_Crate_001_basecolor.jpg
 
 - Path: assets/textures/Wood_Crate_001_basecolor.jpg
@@ -34,6 +41,34 @@ Wood_Crate_001_basecolor.jpg
 Mage generates its default 1x1 fallback textures at runtime:
 white sRGB colour, flat normal (128, 128, 255) and white linear
 data textures. No external image files are used for these textures.
+
+The two embedded PNGs in assets/models/crystal_cluster.gltf are
+procedurally generated colour and tangent-space normal patterns.
+
+## MikkTSpace
+
+Unmodified source files in `external/mikktspace/` (LF hashes)
+
+- `mikktspace.c` SHA-256 `de87e74107df766ce68108801262bd8d53899414236b59810509a8fc2a51e288`
+- `mikktspace.h` SHA-256 `17fc433894f24c73753d548086cc4d8c5c0379f4a6edfb98b5da243e4f0bc3d0`
+
+Copyright (C) 2011 by Morten S. Mikkelsen
+
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+claim that you wrote the original software. If you use this software
+in a product, an acknowledgment in the product documentation would be
+appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
 
 ## GLFW - zlib
 
@@ -169,6 +204,56 @@ ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ------------------------------------------------------------------------------
 
+```
+
+## cgltf
+
+```
+Copyright (c) 2018-2021 Johannes Kuhlmann
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+cgltf includes the following bundled parser.
+
+## cgltf embedded jsmn
+
+```
+Copyright (c) 2010 Serge A. Zaitsev
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 ```
 
 ## GLAD and Khronos specifications

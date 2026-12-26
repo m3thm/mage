@@ -11,6 +11,14 @@
 
 namespace mage {
 
+    struct ShaderSources {
+        std::string vertex;
+        std::string fragment;
+
+        static ShaderSources load(const std::filesystem::path& vertexFile,
+            const std::filesystem::path& fragmentFile);
+    };
+
     class ShaderProgram {
     public:
         ShaderProgram() = default;

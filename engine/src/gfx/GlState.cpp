@@ -29,6 +29,7 @@ namespace mage::gfx {
         m_Wireframe.reset();
         m_SeamlessCubemaps.reset();
 
+        m_AlphaToCoverage.reset();
         m_Blend.reset();
         m_PolygonOffset.reset();
     }
@@ -47,6 +48,16 @@ namespace mage::gfx {
                 glDepthFunc(value == DepthFunction::LessEqual ? GL_LEQUAL : GL_LESS);
             }
         );
+    }
+
+    void GlState::setAlphaToCoverage(bool enabled) {
+        updateCached(m_AlphaToCoverage, enabled, m_Changes, [](bool value) {
+            if (value) {
+                glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+            } else {
+                glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+            }
+        });
     }
 
     void GlState::setBlendMode(BlendMode mode) {
@@ -172,7 +183,7 @@ namespace mage::gfx {
 
         setDepthWrite(state.depthWrite);
         setCullMode(state.cull);
-        setBlendMode(state.blend);
+        setBlendMode(state.blend == BlendMode::AlphaTest ? BlendMode::Opaque : state.blend);
         setPolygonOffset(
             state.polygonOffset,
             state.polygonOffsetFactor,

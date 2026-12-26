@@ -1,12 +1,6 @@
 #version 330 core
 
-layout(std140) uniform MaterialData {
-    vec4 baseColor;
-    vec4 emissive;
-    vec4 surface;
-} material;
-
-uniform sampler2D uBaseColorMap;
+#include "material.glsl"
 
 in vec2 surfaceUV;
 
@@ -17,9 +11,12 @@ void main() {
 
     vec3 appearance =
         sampledColor.rgb * material.baseColor.rgb
-        + material.emissive.rgb;
+        + material.emissive.rgb * texture(uEmissiveMap, surfaceUV).rgb;
 
     float alpha = sampledColor.a * material.baseColor.a;
 
+#ifdef ALPHA_TEST
+    alpha = maskCoverage(alpha);
+#endif
     fragmentColor = vec4(appearance, alpha);
 }

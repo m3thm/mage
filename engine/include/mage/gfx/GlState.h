@@ -15,6 +15,7 @@ namespace mage::gfx {
 
         void setDepthWrite(bool enabled);
         void setDepthFunction(DepthFunction function);
+        void setAlphaToCoverage(bool enabled);
         void setBlendMode(BlendMode mode);
         void setCullMode(CullMode mode);
         void setFrontFaceClockwise(bool clockwise);
@@ -53,6 +54,7 @@ namespace mage::gfx {
         std::optional<bool> m_Clockwise;
         std::optional<bool> m_Wireframe;
         std::optional<bool> m_SeamlessCubemaps;
+        std::optional<bool> m_AlphaToCoverage;
         std::optional<BlendMode> m_Blend;
         std::optional<PolygonOffsetState> m_PolygonOffset;
 

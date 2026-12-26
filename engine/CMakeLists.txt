@@ -1,6 +1,17 @@
+# Upstream C implementation, kept separate from Mage's C++ warning flags.
+add_library(mage_mikktspace STATIC ../external/mikktspace/mikktspace.c)
+target_include_directories(mage_mikktspace PUBLIC ../external/mikktspace)
+
 add_library(mage_engine STATIC
+    src/assets/GltfTangents.cpp
+    src/assets/GltfTangents.h
     src/render/Camera.cpp
     src/assets/stb_image.cpp
+    src/assets/cgltf.cpp
+    src/assets/GltfLoader.cpp
+    src/assets/GltfImage.cpp
+    src/assets/GltfTextureFields.cpp
+    src/assets/GltfImage.h
 
     include/mage/render/Camera.h
     include/mage/render/Light.h
@@ -116,6 +127,13 @@ add_library(mage_engine STATIC
     src/render/RenderPass.h
     src/render/RenderPasses.h
     src/render/RenderPasses.cpp
+
+    include/mage/core/ModelData.h
+    include/mage/core/MaskMips.h
+    include/mage/assets/GltfLoader.h
+    
+    include/mage/render/ModelMaterial.h
+    src/render/ModelMaterial.cpp
 )
 
 target_include_directories(mage_engine PUBLIC
@@ -127,12 +145,13 @@ target_include_directories(mage_engine SYSTEM PUBLIC
 )
 
 target_include_directories(mage_engine SYSTEM PRIVATE
+    ${PROJECT_SOURCE_DIR}/external/cgltf
     ${PROJECT_SOURCE_DIR}/external/stb
 )
 
 target_link_libraries(mage_engine
     PUBLIC glad imgui
-    PRIVATE glfw OpenGL::GL
+    PRIVATE glfw OpenGL::GL mage_mikktspace
 )
 
 mage_enable_warnings(mage_engine)
