@@ -4,24 +4,15 @@ A lightweight, experimental OpenGL renderer written in modern C++. [Repository](
 
 ## Features
 
-- **Renderer:** centralized resource ownership and submission-based forward rendering into a linear HDR scene target through fixed render passes that own their targets.
-- **HDR pipeline:** RGBA16F scene target with exposure, Reinhard tone mapping and exact sRGB display encoding in the presentation pass.
-- **Colour management:** sRGB colour textures are decoded on sampling, material and light colours are linearized before lighting, and data textures remain linear.
-- **Anti-aliasing:** optional multisampled HDR target with validated sample counts, colour resolve and automatic recreation on resize; the sandbox uses 4x MSAA.
-- **Skyboxes:** six-face cubemap loading and renderer-owned GPU cubemaps with seamless sampling. The skybox is drawn after opaque geometry with a less-or-equal depth test, depth writes disabled and rotation-only view coordinates. The sandbox generates its sky procedurally at startup.
-- **Transparency:** transparent geometry is drawn after the skybox into the linear HDR target, sorted back to front with 64-bit depth-inverted sort keys. Alpha blending uses source alpha and one-minus-source-alpha, depth testing remains enabled and depth writes are disabled for the pass; exposure, tone mapping and sRGB encoding are still applied once after blending.
-- **Shadows:** a directional shadow pass renders opaque and masked shadow casters into a 2048x2048 depth-only target with polygon offset. The opaque pass samples it with 3x3 PCF filtering, slope-scaled depth bias and normal offset bias. Only one directional light casts shadows per frame and casters opt in with a render flag.
-- **Lighting:** Phong shading with directional, point and spot lights, distance attenuation and a camera-mounted flashlight.
-- **Static models:** glTF 2.0 `.gltf` and `.glb` with node transforms, PNG and JPEG textures, sampler settings and shared GPU resources. Mage uses the first UV set. Lighting uses a Phong approximation for metallic and roughness.
-- **Normal maps:** the crystal uses a tangent-space normal map. Mage generates missing tangents with MikkTSpace for normal-mapped primitives.
-- **Cutouts:** the two-sided sun lattice uses glTF `MASK`. Holes reveal the scene behind it and let light through the shadow map. With MSAA the colour pass uses alpha-to-coverage near edges. Shadow depth and single-sample rendering use a hard cutoff.
-- **Materials:** shader-backed materials with texture slots, render state including alpha blending, uniform buffers and unlit rendering. Both Phong and unlit shaders test the product of texture alpha and base-colour factor alpha for masked materials.
-- **Geometry:** indexed procedural meshes including cube and quad builders, submeshes and local bounding boxes.
-- **Resources:** typed generational handles and automatic GPU resource cleanup.
-- **Architecture:** fixed shadow, opaque, skybox, transparent, presentation and debug-overlay passes driven by a data-only pass context and a narrow queue executor, plus a cross-platform application framework and executable-relative asset loading.
-- **Diagnostics:** Dear ImGui 1.93.1 overlay with frame timing, renderer statistics, light and shadow toggles, shadow bias controls, exposure control and input mode status.
-- **Debug rendering:** batched world-space lines and wire boxes, including optional object bounding-box visualization.
-- **Input modes:** F3 switches between captured-camera controls and cursor-released UI interaction.
+- **Rendering:** submission-based forward renderer with fixed render passes, sorted draw queues, frustum culling and cached OpenGL state.
+- **HDR and colour:** linear RGBA16F rendering with exposure, Reinhard tone mapping, sRGB-correct input and output, and 4x MSAA in the sandbox.
+- **Lighting:** Phong shading with directional, point and spot lights, plus a camera-mounted flashlight.
+- **Shadows:** 2048x2048 directional shadow map with 3x3 PCF filtering.
+- **Models:** static glTF 2.0 `.gltf` and `.glb` with node transforms, PNG and JPEG textures and sampler settings. Missing tangents for normal maps are generated with MikkTSpace.
+- **Materials:** opaque, alpha-cutout and alpha-blended materials, optionally double-sided, with base-colour, normal, metallic-roughness, occlusion and emissive textures, plus unlit rendering.
+- **Environment and transparency:** cubemap skybox, generated procedurally by the sandbox, and back-to-front sorted alpha blending.
+- **Resources:** renderer-owned GPU resources with typed generational handles and automatic cleanup.
+- **Tools:** Dear ImGui diagnostics panel, debug lines and bounding-box visualization.
 
 ## Getting Started
 
@@ -35,48 +26,42 @@ You need a 64-bit desktop system with an OpenGL-capable GPU and driver. Extract 
 
 | Input | Action |
 |---|---|
-| W / A / S / D | Move (camera mode) |
-| Mouse | Look around (camera mode) |
-| Scroll wheel | Adjust field of view (camera mode) |
-| L | Toggle flashlight (camera mode) |
-| F1 / F2 | Solid / wireframe (camera mode) |
+| W / A / S / D | Move |
+| Mouse | Look around |
+| Scroll wheel | Adjust field of view |
+| L | Toggle flashlight |
+| F1 / F2 | Solid / wireframe |
 | F3 | Toggle UI / camera mode |
 | Esc | Exit |
 
-Press F3 to release the cursor and interact with the Diagnostics panel. Press F3 again to recapture the cursor. Camera and scene shortcuts apply only in camera mode.
+Press F3 to release the cursor and use the Diagnostics panel, then F3 again to return. Movement and the L, F1 and F2 shortcuts work only in camera mode.
 
 ## Diagnostics
 
-- **Frame:** wall-clock frame interval and frames per second, averaged over a short sampling window. This is not GPU execution time.
-- **Renderer:** submitted, queued, rendered, culled and skipped object counts, draw calls, shader/material/mesh bindings and OpenGL state changes for the last rendered frame. Opaque, shadow, skybox, transparent and active debug-line draws are included; the Dear ImGui overlay is not.
-- **Lights:** toggle the directional light, point light and flashlight.
-- **Shadows:** toggle shadow casting for the directional light and adjust depth bias and normal bias.
-- **Presentation:** adjust exposure from 0.10 to 4.00. Exposure scales linear scene radiance before tone mapping.
-- **Debug:** toggle the demo debug box and floor line, and world-space axis-aligned boxes for enabled scene objects.
+- **Frame:** averaged frame interval and FPS. This is wall-clock time, not GPU time.
+- **Renderer:** object, draw call, binding and state-change counts for the last frame. The ImGui overlay is not counted.
+- **Lights and shadows:** toggle each light and shadow casting, and adjust depth and normal bias.
+- **Presentation:** adjust exposure from 0.10 to 4.00.
+- **Debug:** show the demo debug lines and object bounding boxes.
 
-In the sandbox, scene objects are rendered into an RGBA16F HDR target with 4x MSAA and resolved into a single-sample HDR target before presentation. Each frame runs in a fixed pass order: shadow depth when enabled, opaque geometry, the skybox, the transparent queue, presentation and finally the debug overlay. The presentation pass applies exposure, Reinhard tone mapping and linear-to-sRGB encoding exactly once. `GL_FRAMEBUFFER_SRGB` remains disabled so the output is not encoded twice.
+Debug lines and the overlay are drawn after presentation, so exposure, tone mapping and MSAA do not affect them.
 
-When shadow casting is enabled on a directional light, the shadow pass renders opaque and masked objects flagged as shadow casters into a 2048x2048 depth-only target from the first such light. The light-space matrix and bias settings are stored in the shared light uniform buffer, and the shadow map is bound to texture unit 5. The orthographic shadow volume is fixed around the world origin rather than fitted to the camera, and only casters whose world-space bounds intersect it are queued. The opaque pass offsets the sampling position along the surface normal, subtracts a slope-scaled depth bias and compares nine neighbouring shadow-map texels for 3x3 PCF. The default depth bias is 0.0012 and the default normal bias is 0.02. Only one directional light can cast shadows per frame, point and spot lights cannot cast shadows, transparent objects do not cast shadows.
+## Limitations
 
-The skybox uses the depth test set to less-or-equal, with depth writes disabled and the view translation removed so the cube stays centred on the camera. Opaque geometry already in the depth buffer therefore occludes the sky, while the remaining background pixels show the cubemap. The skybox is drawn before transparency so transparent objects can blend over it.
+- **Models:** static triangle meshes only. Files that use skinning, morph targets, meshopt compression or any required extension are rejected.
+- **Ignored content:** animations, cameras, lights and optional extensions in a model are not applied. Animated models load in their static node pose.
+- **Textures:** PNG or JPEG using the first UV set. External images must be inside the model's directory.
+- **Shading:** metallic and roughness are approximated with Phong shading.
+- **Cutouts:** small holes can disappear at a distance.
+- **Shadows:** one directional light, in a fixed volume around the world origin. Transparent objects do not cast shadows.
+- **Transparency:** sorted per object, so large overlapping surfaces can change order abruptly and intersecting surfaces are not sorted correctly.
+- **Lights:** at most eight per frame.
 
-Transparent items are sorted back to front by a 64-bit transparent sort key computed from the view depth of each item's world-space bounding-box centre. Depth testing stays enabled while the transparent pass forces depth writes off. Blending occurs in linear light before MSAA resolve and presentation. Ordering is per object, not per fragment: large overlapping transparent surfaces can change order abruptly at some viewing angles, intersecting transparent surfaces are not sorted correctly.
-
-When debug geometry is submitted, it is uploaded and drawn in one batch after presentation on the default framebuffer with depth testing and depth writes disabled. Debug geometry and the Dear ImGui overlay are display-referred and are not affected by exposure, tone mapping, sRGB encoding or scene MSAA. Lines are one pixel wide and do not use alpha blending.
+Passing automated builds and CPU tests does not guarantee runtime compatibility with every GPU, driver or operating system.
 
 ## Troubleshooting
 
 If Mage fails to launch, check that the archive is fully extracted, the build matches your OS and architecture, and your graphics drivers work. Run it from a terminal to see error messages.
-
-## Model limitations
-
-The glTF importer targets static triangle meshes. Skinning, animation playback, morph targets and full PBR shading are outside this release. The importer expects local images inside the model directory. Alpha coverage correction reduces thinning in mask mipmaps, but small holes can disappear at coarse mip levels. Shadow resolution and multisampling can produce slight edge differences.
-
-## Status
-
-Mage currently supports fixed-order render passes (shadow, opaque, skybox, transparent, presentation and debug overlay), sorted opaque forward rendering, a back-to-front alpha-blended transparent queue, skybox rendering from cubemap resources, directional shadow mapping from a 2048x2048 depth-only target with 3x3 PCF filtering, linear HDR rendering with exposure and tone mapping, sRGB-correct colour input and output, validated MSAA with resize-safe target recreation, resource-binding reuse, cached OpenGL state, camera frustum culling, an interactive diagnostics panel, debug-line rendering and world-space bounding-box visualization.
-
-The renderer supports a maximum of eight submitted lights per frame and one directional shadow-casting light. MSAA is configured at renderer initialization; the sandbox requests 4 samples. Transparent items are sorted per object; transparent objects do not cast shadows and the directional shadow volume is fixed around the world origin. Frame-interval readings are wall-clock measurements, not GPU execution time. Passing automated builds and CPU regression tests does not guarantee runtime compatibility with every GPU, driver or operating system.
 
 ## License
 
