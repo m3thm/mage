@@ -1,6 +1,7 @@
 add_library(mage_engine STATIC
     src/render/Camera.cpp
     src/assets/stb_image.cpp
+    src/assets/cgltf.cpp
 
     include/mage/render/Camera.h
     include/mage/render/Light.h
@@ -127,6 +128,7 @@ target_include_directories(mage_engine SYSTEM PUBLIC
 )
 
 target_include_directories(mage_engine SYSTEM PRIVATE
+    ${PROJECT_SOURCE_DIR}/external/cgltf
     ${PROJECT_SOURCE_DIR}/external/stb
 )
 
