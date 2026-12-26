@@ -111,6 +111,11 @@ add_library(mage_engine STATIC
     
     include/mage/gfx/SkyboxRenderer.h
     src/gfx/SkyboxRenderer.cpp
+
+    include/mage/render/QueueExecutor.h
+    src/render/RenderPass.h
+    src/render/RenderPasses.h
+    src/render/RenderPasses.cpp
 )
 
 target_include_directories(mage_engine PUBLIC

@@ -48,6 +48,7 @@ namespace mage {
         std::array<LightRecord, MaxLights> lights;
 
         Matrix4Data shadowViewProjection;
+        Float4 shadowParameters;
     };
 
     static_assert(sizeof(float) == 4);
@@ -79,12 +80,13 @@ namespace mage {
     static_assert(offsetof(LightRecord, typeAndReserved) == 48);
     static_assert(offsetof(LightRecord, falloff) == 64);
 
-    static_assert(sizeof(LightData) == 736);
+    static_assert(sizeof(LightData) == 752);
     static_assert(alignof(LightData) == 16);
 
     static_assert(offsetof(LightData, ambient) == 16);
     static_assert(offsetof(LightData, lights) == 32);
     static_assert(offsetof(LightData, shadowViewProjection) == 672);
+    static_assert(offsetof(LightData, shadowParameters) == 736);
 
     static_assert(std::is_standard_layout_v<LightRecord>);
     static_assert(std::is_trivially_copyable_v<LightRecord>);

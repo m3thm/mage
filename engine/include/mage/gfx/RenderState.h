@@ -28,6 +28,9 @@ namespace mage {
 
         CullMode cull = CullMode::Back;
         BlendMode blend = BlendMode::Opaque;
-    };
 
+        bool polygonOffset = false;
+        float polygonOffsetFactor = 0.0f;
+        float polygonOffsetUnits = 0.0f;
+    };
 }

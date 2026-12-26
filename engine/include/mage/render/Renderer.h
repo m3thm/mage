@@ -2,6 +2,7 @@
 
 #include <mage/core/Handle.h>
 #include <mage/core/ResourcePool.h>
+#include <mage/render/QueueExecutor.h>
 #include <mage/gfx/GpuMesh.h>
 #include <mage/gfx/GpuTexture.h>
 #include <mage/gfx/ShaderProgram.h>
@@ -13,17 +14,23 @@
 #include <mage/gfx/UniformBuffer.h>
 #include <mage/gfx/GlState.h>
 #include <mage/gfx/DebugLineRenderer.h>
-#include <mage/gfx/Framebuffer.h>
-#include <mage/gfx/FullscreenRenderer.h>
 #include <mage/gfx/GpuCubemap.h>
-#include <mage/gfx/SkyboxRenderer.h>
 
 #include <vector>
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <filesystem>
 
 namespace mage {
+    class RenderPass;
+    class ShadowPass;
+    class OpaquePass;
+
+    struct ShadowSettings {
+        float depthBias = 0.0012f;
+        float normalBias = 0.02f;
+    };
 
     struct RendererStats {
         std::size_t submittedItems = 0;
@@ -40,9 +47,9 @@ namespace mage {
         std::size_t stateChanges = 0;
     };
 
-    class Renderer {
+    class Renderer : private QueueExecutor {
     public:
-        Renderer() = default;
+        Renderer();
         ~Renderer();
 
         Renderer(const Renderer&) = delete;
@@ -83,6 +90,13 @@ namespace mage {
         // Selects the cubemap drawn behind opaque geometry. An invalid handle clears it.
         bool setSkybox(CubemapHandle cubemap);
 
+        // Shader-side shadow bias. Polygon offset is fixed in ShadowPass.
+        bool setShadowSettings(const ShadowSettings& settings);
+
+        ShadowSettings getShadowSettings() const noexcept {
+            return m_ShadowSettings;
+        }
+
         bool beginFrame(const RenderView& view);
         bool submitLight(const Light& light);
         bool submit(const RenderItem& item);
@@ -115,15 +129,19 @@ namespace mage {
         std::vector<RenderItem> m_Items;
         std::vector<DrawCommand> m_OpaqueQueue;
         std::vector<DrawCommand> m_TransparentQueue;
+        std::vector<DrawCommand> m_ShadowQueue;
         std::vector<Light> m_Lights;
 
-        enum class QueueKind {
-            Opaque,
-            Transparent
-        };
+        ShadowSettings m_ShadowSettings{};
+        int m_ShadowLightIndex = -1;
+        glm::mat4 m_ShadowViewProjection{ 1.0f };
 
+        ShaderProgram m_ShadowShader;
+
+        bool prepareShadow();
         bool buildQueues();
-        void executeQueue(const std::vector<DrawCommand>& queue, QueueKind kind);
+        void execute(const std::vector<DrawCommand>& queue, QueueKind kind, gfx::GlState& state, RendererStats& stats) override;
+        void executeShadowQueue(const std::vector<DrawCommand>& queue, gfx::GlState& state, RendererStats& stats);
         bool recreateTargets(int width, int height);
         bool hasValidTargets() const noexcept;
 
@@ -137,10 +155,12 @@ namespace mage {
 
         RendererStats m_Stats{};
         gfx::GlState m_GlState;
-        gfx::Framebuffer m_SceneTarget;
-        gfx::Framebuffer m_ResolveTarget;
-        gfx::FullscreenRenderer m_Presentation;
-        gfx::SkyboxRenderer m_Skybox;
+
+        // Fixed execution order. The passes own their own render targets.
+        std::vector<std::unique_ptr<RenderPass>> m_Passes;
+        ShadowPass* m_ShadowPass = nullptr;
+        OpaquePass* m_OpaquePass = nullptr;
+
         gfx::DebugLineRenderer m_DebugLines;
     };
 

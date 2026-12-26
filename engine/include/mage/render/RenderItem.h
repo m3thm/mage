@@ -5,6 +5,9 @@
 #include <cstdint>
 
 namespace mage {
+    namespace RenderFlags {
+        inline constexpr std::uint32_t CastsShadow = 1u << 0;
+    }
 
     struct RenderItem {
         MeshHandle mesh{};

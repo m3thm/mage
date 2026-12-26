@@ -43,6 +43,11 @@ namespace mage::gfx {
             return false;
         }
 
+        if (desc.layout == FramebufferLayout::DepthOnly && desc.samples != 1) {
+            Log::error("Depth-only framebuffer must be single-sampled");
+            return false;
+        }
+
         if (hasPendingError()) {
             Log::error("OpenGL error pending before framebuffer creation");
             return false;
@@ -85,19 +90,28 @@ namespace mage::gfx {
             glBindRenderbuffer(GL_RENDERBUFFER, static_cast<GLuint>(previousRenderbuffer));
             };
 
-        const bool multisampled = desc.samples > 1;
+        const bool depthOnly = desc.layout == FramebufferLayout::DepthOnly;
+        const bool multisampled = !depthOnly && desc.samples > 1;
 
         glGenFramebuffers(1, &m_Framebuffer);
-        glGenRenderbuffers(1, &m_DepthRenderbuffer);
 
-        if (multisampled) {
-            glGenRenderbuffers(1, &m_ColorRenderbuffer);
+        if (depthOnly) {
+            glGenTextures(1, &m_DepthTexture);
         }
         else {
-            glGenTextures(1, &m_ColorTexture);
+            glGenRenderbuffers(1, &m_DepthRenderbuffer);
+
+            if (multisampled) {
+                glGenRenderbuffers(1, &m_ColorRenderbuffer);
+            }
+            else {
+                glGenTextures(1, &m_ColorTexture);
+            }
         }
 
-        const bool allocated = m_Framebuffer != 0 && m_DepthRenderbuffer != 0 && (multisampled ? m_ColorRenderbuffer != 0 : m_ColorTexture != 0);
+        const bool allocated = m_Framebuffer != 0 && (depthOnly
+            ? m_DepthTexture != 0
+            : m_DepthRenderbuffer != 0 && (multisampled ? m_ColorRenderbuffer != 0 : m_ColorTexture != 0));
 
         if (!allocated) {
             Log::error("Could not allocate framebuffer objects");
@@ -108,32 +122,51 @@ namespace mage::gfx {
 
         glBindFramebuffer(GL_FRAMEBUFFER, m_Framebuffer);
 
-        if (multisampled) {
-            glBindRenderbuffer(GL_RENDERBUFFER, m_ColorRenderbuffer);
-            glRenderbufferStorageMultisample(GL_RENDERBUFFER, desc.samples, GL_RGBA16F, desc.width, desc.height);
-            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, m_ColorRenderbuffer);
+        if (depthOnly) {
+            constexpr GLfloat borderColor[] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+            glBindTexture(GL_TEXTURE_2D, m_DepthTexture);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, desc.width, desc.height, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
+            glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, borderColor);
+
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, m_DepthTexture, 0);
+
+            glDrawBuffer(GL_NONE);
+            glReadBuffer(GL_NONE);
         }
         else {
-            glBindTexture(GL_TEXTURE_2D, m_ColorTexture);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, desc.width, desc.height, 0, GL_RGBA, GL_FLOAT, nullptr);
+            if (multisampled) {
+                glBindRenderbuffer(GL_RENDERBUFFER, m_ColorRenderbuffer);
+                glRenderbufferStorageMultisample(GL_RENDERBUFFER, desc.samples, GL_RGBA16F, desc.width, desc.height);
+                glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, m_ColorRenderbuffer);
+            }
+            else {
+                glBindTexture(GL_TEXTURE_2D, m_ColorTexture);
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, desc.width, desc.height, 0, GL_RGBA, GL_FLOAT, nullptr);
 
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_ColorTexture, 0);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_ColorTexture, 0);
+            }
+
+            glBindRenderbuffer(GL_RENDERBUFFER, m_DepthRenderbuffer);
+
+            if (multisampled) {
+                glRenderbufferStorageMultisample(GL_RENDERBUFFER, desc.samples, GL_DEPTH_COMPONENT24, desc.width, desc.height);
+            }
+            else {
+                glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, desc.width, desc.height);
+            }
+
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, m_DepthRenderbuffer);
         }
-
-        glBindRenderbuffer(GL_RENDERBUFFER, m_DepthRenderbuffer);
-
-        if (multisampled) {
-            glRenderbufferStorageMultisample(GL_RENDERBUFFER, desc.samples, GL_DEPTH_COMPONENT24, desc.width, desc.height);
-        }
-        else {
-            glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, desc.width, desc.height);
-        }
-
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, m_DepthRenderbuffer);
 
         const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
         const GLenum error = glGetError();
@@ -156,6 +189,10 @@ namespace mage::gfx {
     }
 
     void Framebuffer::release() noexcept {
+        if (m_DepthTexture != 0) {
+            glDeleteTextures(1, &m_DepthTexture);
+        }
+
         if (m_DepthRenderbuffer != 0) {
             glDeleteRenderbuffers(1, &m_DepthRenderbuffer);
         }
@@ -176,6 +213,7 @@ namespace mage::gfx {
         m_ColorTexture = 0;
         m_ColorRenderbuffer = 0;
         m_DepthRenderbuffer = 0;
+        m_DepthTexture = 0;
         m_Width = 0;
         m_Height = 0;
         m_Samples = 0;
@@ -186,6 +224,7 @@ namespace mage::gfx {
         m_ColorTexture = std::exchange(other.m_ColorTexture, 0u);
         m_ColorRenderbuffer = std::exchange(other.m_ColorRenderbuffer, 0u);
         m_DepthRenderbuffer = std::exchange(other.m_DepthRenderbuffer, 0u);
+        m_DepthTexture = std::exchange(other.m_DepthTexture, 0u);
 
         m_Width = std::exchange(other.m_Width, 0);
         m_Height = std::exchange(other.m_Height, 0);
@@ -206,11 +245,26 @@ namespace mage::gfx {
     }
 
     bool Framebuffer::isValid() const noexcept {
-        if (m_Framebuffer == 0 || m_DepthRenderbuffer == 0 || m_Samples < 1) {
+        if (m_Framebuffer == 0 || m_Samples < 1) {
+            return false;
+        }
+
+        if (m_DepthTexture != 0) {
+            return m_Samples == 1 &&
+                m_DepthRenderbuffer == 0 &&
+                m_ColorTexture == 0 &&
+                m_ColorRenderbuffer == 0;
+        }
+
+        if (m_DepthRenderbuffer == 0) {
             return false;
         }
 
         return m_Samples > 1 ? m_ColorRenderbuffer != 0 : m_ColorTexture != 0;
+    }
+
+    bool Framebuffer::isDepthOnly() const noexcept {
+        return isValid() && m_DepthTexture != 0;
     }
 
     int Framebuffer::getWidth() const noexcept {
@@ -254,14 +308,26 @@ namespace mage::gfx {
         glBindTexture(GL_TEXTURE_2D, m_ColorTexture);
     }
 
+    void Framebuffer::bindDepthTexture(unsigned int unit) const {
+        constexpr unsigned int supportedUnits = 16;
+
+        if (m_DepthTexture == 0 || unit >= supportedUnits) {
+            Log::error("Invalid framebuffer depth texture binding request");
+            return;
+        }
+
+        glActiveTexture(GL_TEXTURE0 + unit);
+        glBindTexture(GL_TEXTURE_2D, m_DepthTexture);
+    }
+
     bool Framebuffer::resolveColorTo(Framebuffer& destination) const {
         if (!isMultisampled()) {
             Log::error("Resolve source must be a valid multisampled framebuffer");
             return false;
         }
 
-        if (!destination.isValid() || destination.isMultisampled()) {
-            Log::error("Resolve destination must be a valid single-sample framebuffer");
+        if (!destination.isValid() || destination.isMultisampled() || destination.isDepthOnly()) {
+            Log::error("Resolve destination must be a valid single-sample colour framebuffer");
             return false;
         }
 

@@ -8,4 +8,5 @@ namespace mage::gfx {
 
     void clearFrame(GlState& state, int width, int height, float red, float green, float blue, float alpha);
 
+    void clearDepth(GlState& state, int width, int height, float depth);
 }

@@ -64,4 +64,22 @@ namespace mage {
         // Layer 0 occupies bits 63-60 and stays zero for transparent commands.
         return (std::uint64_t{ invertedDepth } << 32) | (std::uint64_t{ material.index } << 16) | std::uint64_t{ mesh.index };
     }
+
+    std::optional<std::uint64_t> makeShadowSortKey(MeshHandle mesh, bool alphaTested) noexcept {
+        constexpr std::uint32_t maxResourceIndex = (1u << 16) - 1u;
+
+        const bool fits = mesh.index <= maxResourceIndex;
+
+        assert(fits && "Shadow sort key field overflow");
+
+        if (!fits || !mesh.valid()) {
+            return std::nullopt;
+        }
+
+        // Bits 63-60 select the depth-only program (0) or its alpha-test
+        // variant (1). Bits 47-32 hold the mesh. No depth ordering is used.
+        const std::uint32_t programLayer = alphaTested ? 1u : 0u;
+
+        return (std::uint64_t{ programLayer } << 60) | (std::uint64_t{ mesh.index } << 32);
+    }
 }

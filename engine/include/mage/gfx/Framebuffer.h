@@ -2,10 +2,16 @@
 
 namespace mage::gfx {
 
+    enum class FramebufferLayout {
+        ColorAndDepth,
+        DepthOnly
+    };
+
     struct FramebufferDesc {
         int width = 0;
         int height = 0;
         int samples = 1;
+        FramebufferLayout layout = FramebufferLayout::ColorAndDepth;
     };
 
     class Framebuffer {
@@ -25,6 +31,7 @@ namespace mage::gfx {
         void release() noexcept;
 
         bool isValid() const noexcept;
+        bool isDepthOnly() const noexcept;
         int getWidth() const noexcept;
         int getHeight() const noexcept;
         int getSampleCount() const noexcept;
@@ -32,6 +39,7 @@ namespace mage::gfx {
 
         void bind() const;
         void bindColorTexture(unsigned int unit) const;
+        void bindDepthTexture(unsigned int unit) const;
 
         // Resolves the colour attachment of a multisampled framebuffer into a
         // same-sized single-sample destination.
@@ -44,6 +52,7 @@ namespace mage::gfx {
         unsigned int m_ColorTexture = 0;
         unsigned int m_ColorRenderbuffer = 0;
         unsigned int m_DepthRenderbuffer = 0;
+        unsigned int m_DepthTexture = 0;
 
         int m_Width = 0;
         int m_Height = 0;

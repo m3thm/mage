@@ -28,6 +28,9 @@ namespace mage {
         // Spotlight cone half-angles, measured from rayDirection.
         float innerHalfAngleDegrees = 18.0f;
         float outerHalfAngleDegrees = 30.0f;
+
+        // Only directional lights can cast shadows in the current pipeline.
+        bool castsShadows = false;
     };
 
 }

@@ -24,6 +24,8 @@ namespace mage {
         return static_cast<std::size_t>(slot);
     }
 
+    inline constexpr unsigned int ShadowMapTextureUnit = 5;
+
     using MaterialTextures = std::array<TextureHandle, slotIndex(TextureSlot::Count)>;
 
     struct MaterialParams {
