@@ -43,6 +43,8 @@ namespace mage {
             !isFiniteVec3(material.emissiveFactor) ||
             !std::isfinite(material.metallicFactor) ||
             !std::isfinite(material.roughnessFactor) ||
+            !std::isfinite(material.occlusionStrength) ||
+            material.occlusionStrength < 0.0f || material.occlusionStrength > 1.0f ||
             !std::isfinite(material.normalScale) ||
             !std::isfinite(material.alphaCutoff) ||
             material.alphaCutoff < 0.0f) {
@@ -56,6 +58,11 @@ namespace mage {
 
         const float metallic = clampUnit(material.metallicFactor);
         const float roughness = clampUnit(material.roughnessFactor);
+        desc.params.occlusionStrength = material.occlusionStrength;
+        if (material.metallicRoughnessTexture) {
+            desc.params.metallicRoughness = { metallic, roughness };
+        }
+
         const float roughnessSquared = roughness * roughness;
         const float shininess = 2.0f / std::max(roughnessSquared * roughnessSquared, 1e-4f) - 2.0f;
 

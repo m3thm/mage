@@ -12,6 +12,8 @@
 
 #include <algorithm>
 #include <limits>
+#include <map>
+#include <tuple>
 #include <memory>
 #include <utility>
 #include <cmath>
@@ -65,13 +67,14 @@ namespace mage {
         mage::MaterialData packMaterial(const mage::MaterialParams& params) {
             return {
                 packVector(params.baseColor),
-                packVector(params.emissive),
+                // Emissive alpha is unused. Keep the existing 48-byte std140 block.
+                { params.emissive.r, params.emissive.g, params.emissive.b, params.occlusionStrength },
 
                 {
                     params.specularStrength,
                     params.shininess,
-                    0.0f,
-                    0.0f
+                    params.metallicRoughness.x,
+                    params.metallicRoughness.y
                 }
             };
         }
@@ -495,7 +498,10 @@ void main() {
         resource.activate();
         resource.write("uBaseColorMap", static_cast<int>(slotIndex(TextureSlot::BaseColor)));
 
+        resource.write("uEmissiveMap", static_cast<int>(slotIndex(TextureSlot::Emissive)));
         if (usesLighting) {
+            resource.write("uMetallicRoughnessMap", static_cast<int>(slotIndex(TextureSlot::MetallicRoughness)));
+            resource.write("uOcclusionMap", static_cast<int>(slotIndex(TextureSlot::Occlusion)));
             resource.write("uShadowMap", static_cast<int>(ShadowMapTextureUnit));
         }
 
@@ -531,6 +537,10 @@ void main() {
 
         for (const auto material : model->ownedMaterials) {
             m_Materials.remove(material);
+        }
+
+        for (const auto texture : model->ownedTextures) {
+            m_Textures.remove(texture);
         }
 
         m_Models.remove(handle);
@@ -623,6 +633,10 @@ void main() {
 
         if (!isFiniteVector(desc.params.baseColor) ||
             !isFiniteVector(desc.params.emissive) ||
+            !std::isfinite(desc.params.occlusionStrength) ||
+            desc.params.occlusionStrength < 0.0f || desc.params.occlusionStrength > 1.0f ||
+            !std::isfinite(desc.params.metallicRoughness.x) ||
+            !std::isfinite(desc.params.metallicRoughness.y) ||
             !std::isfinite(desc.params.specularStrength) ||
             desc.params.specularStrength < 0.0f ||
             !std::isfinite(desc.params.shininess) ||
@@ -753,13 +767,65 @@ void main() {
             for (const auto material : model.ownedMaterials) {
                 m_Materials.remove(material);
             }
-            });
+            for (const auto texture : model.ownedTextures) {
+                m_Textures.remove(texture);
+            }
+        });
+
+        // Sampling state belongs to the GL texture. Never alias different
+        // encodings or sampler settings, even for the same source image.
+        using Key = std::tuple<std::size_t, TextureEncoding, ModelWrap, ModelWrap, ModelFilter, ModelFilter>;
+        std::map<Key, TextureHandle> uploads;
+        auto resolve = [&](const ModelTextureRef& ref, std::size_t slot) -> TextureHandle {
+            if (ref.texture >= data.textures.size() || ref.encoding != textureSlotEncodings[slot] ||
+                ref.texCoord != 0) {
+                Log::error("Invalid model texture reference or unsupported UV set at slot ", slot);
+                return {};
+            }
+            const auto& texture = data.textures[ref.texture];
+            if (texture.image >= data.images.size()) {
+                Log::error("Missing model image at slot ", slot);
+                return {};
+            }
+            const auto& sampler = texture.sampler;
+            const Key key{ texture.image, ref.encoding, sampler.wrapS, sampler.wrapT,
+                sampler.minFilter, sampler.magFilter };
+            auto entry = uploads.try_emplace(key);
+            if (entry.second) {
+                GpuTexture gpu(data.images[texture.image], ref.encoding, sampler);
+                if (!gpu.isValid()) {
+                    return {};
+                }
+                // Allocate ownership storage before transferring into the pool.
+                model.ownedTextures.emplace_back();
+                const auto handle = m_Textures.add(std::move(gpu));
+                model.ownedTextures.back() = handle;
+                entry.first->second = handle;
+            }
+            return entry.first->second;
+        };
 
         std::vector<MaterialHandle> materialHandles(data.materials.size());
 
         for (std::size_t i = 0; i < data.materials.size(); ++i) {
             if (!isModelMaterialVisible(data.materials[i])) {
                 continue;
+            }
+
+            const auto& source = data.materials[i];
+            const std::array<const std::optional<ModelTextureRef>*, slotIndex(TextureSlot::Count)> refs{
+                &source.baseColorTexture, &source.normalTexture, &source.metallicRoughnessTexture,
+                &source.occlusionTexture, &source.emissiveTexture
+            };
+            for (std::size_t slot = 0; slot < refs.size(); ++slot) {
+                if (*refs[slot]) {
+                    auto& target = materialDescs[i].textures[slot];
+                    target = resolve(**refs[slot], slot);
+                    if (!target.valid()) {
+                        Log::error("Failed to upload material ", i, " texture slot ", slot);
+                        return {};
+                    }
+                }
             }
 
             const auto handle = createMaterial(materialDescs[i]);

@@ -13,7 +13,7 @@ namespace mage {
     bool isModelMaterialVisible(const ModelMaterial& material) noexcept;
 
     // Converts glTF material factors to the current Phong material interface.
-    // Textures, normal mapping and true PBR shading are not represented yet.
+    // Renderer resolves texture handles after validating the material.
     // Returns std::nullopt for non-finite values, a negative alphaCutoff or an
     // invalid alpha mode.
     std::optional<MaterialDesc> makeModelMaterialDesc(

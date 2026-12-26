@@ -7,6 +7,7 @@ layout(std140) uniform MaterialData {
 } material;
 
 uniform sampler2D uBaseColorMap;
+uniform sampler2D uEmissiveMap;
 
 in vec2 surfaceUV;
 
@@ -17,7 +18,7 @@ void main() {
 
     vec3 appearance =
         sampledColor.rgb * material.baseColor.rgb
-        + material.emissive.rgb;
+        + material.emissive.rgb * texture(uEmissiveMap, surfaceUV).rgb;
 
     float alpha = sampledColor.a * material.baseColor.a;
 

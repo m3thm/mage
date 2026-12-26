@@ -1,14 +1,60 @@
 #include <mage/gfx/GpuTexture.h>
 #include <mage/core/Log.h>
+#include <mage/core/ModelData.h>
 
 #include <glad/glad.h>
 
 #include <utility>
 
 namespace mage {
+    namespace {
+        GLint wrapMode(ModelWrap value) {
+            switch (value) {
+            case ModelWrap::Repeat: return GL_REPEAT;
+            case ModelWrap::MirroredRepeat: return GL_MIRRORED_REPEAT;
+            case ModelWrap::ClampToEdge: return GL_CLAMP_TO_EDGE;
+            }
+            return 0;
+        }
+
+        GLint filterMode(ModelFilter value, bool magnification) {
+            switch (value) {
+            case ModelFilter::Unspecified: return magnification ? GL_LINEAR : GL_LINEAR_MIPMAP_LINEAR;
+            case ModelFilter::Nearest: return GL_NEAREST;
+            case ModelFilter::Linear: return GL_LINEAR;
+            default: break;
+            }
+            if (magnification) {
+                return 0;
+            }
+            switch (value) {
+            case ModelFilter::NearestMipNearest: return GL_NEAREST_MIPMAP_NEAREST;
+            case ModelFilter::LinearMipNearest: return GL_LINEAR_MIPMAP_NEAREST;
+            case ModelFilter::NearestMipLinear: return GL_NEAREST_MIPMAP_LINEAR;
+            case ModelFilter::LinearMipLinear: return GL_LINEAR_MIPMAP_LINEAR;
+            default: return 0;
+            }
+        }
+    }
+
     GpuTexture::GpuTexture(const TextureData& data) {
-        if (!data.isValid()) {
-            Log::error("Invalid texture upload data");
+        upload(data.width, data.height, data.pixels, data.encoding, {});
+    }
+
+    GpuTexture::GpuTexture(const ModelImage& image, TextureEncoding encoding, const ModelSampler& sampler) {
+        upload(image.width, image.height, image.pixels, encoding, sampler);
+    }
+
+    void GpuTexture::upload(int width, int height, const std::vector<std::uint8_t>& pixels,
+        TextureEncoding encoding, const ModelSampler& sampler) {
+        const GLint s = wrapMode(sampler.wrapS);
+        const GLint t = wrapMode(sampler.wrapT);
+        const GLint minFilter = filterMode(sampler.minFilter, false);
+        const GLint magFilter = filterMode(sampler.magFilter, true);
+        if (!s || !t || !minFilter || !magFilter || pixels.empty() ||
+            pixels.size() != TextureData::byteCountFor(width, height) ||
+            (encoding != TextureEncoding::Linear && encoding != TextureEncoding::SRGB)) {
+            Log::error("Invalid texture data or sampler");
             return;
         }
 
@@ -21,7 +67,7 @@ namespace mage {
 
         glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maximumSize);
 
-        if (data.width > maximumSize || data.height > maximumSize) {
+        if (width > maximumSize || height > maximumSize) {
             Log::error("Texture exceeds supported dimensions");
             return;
         }
@@ -41,28 +87,18 @@ namespace mage {
 
         glBindTexture(GL_TEXTURE_2D, m_Texture);
 
-        const GLint storageFormat = data.encoding == TextureEncoding::SRGB ? GL_SRGB8_ALPHA8 : GL_RGBA8;
+        const GLint storageFormat = encoding == TextureEncoding::SRGB ? GL_SRGB8_ALPHA8 : GL_RGBA8;
 
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-        glTexImage2D(GL_TEXTURE_2D, 0, storageFormat, data.width, data.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data.pixels.data());
+        glTexImage2D(GL_TEXTURE_2D, 0, storageFormat, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
 
-        struct SamplingParameter {
-            GLenum name;
-            GLint value;
-        };
-
-        constexpr SamplingParameter sampling[] = {
-            { GL_TEXTURE_WRAP_S, GL_REPEAT },
-            { GL_TEXTURE_WRAP_T, GL_REPEAT },
-            { GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR },
-            { GL_TEXTURE_MAG_FILTER, GL_LINEAR }
-        };
-
-        for (const auto& parameter : sampling) {
-            glTexParameteri(GL_TEXTURE_2D, parameter.name, parameter.value);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, s);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, t);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minFilter);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, magFilter);
+        if (minFilter != GL_NEAREST && minFilter != GL_LINEAR) {
+            glGenerateMipmap(GL_TEXTURE_2D);
         }
-
-        glGenerateMipmap(GL_TEXTURE_2D);
         glPixelStorei(GL_UNPACK_ALIGNMENT, previousAlignment);
         glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previousTexture));
 
@@ -76,9 +112,9 @@ namespace mage {
             return;
         }
 
-        m_Width = data.width;
-        m_Height = data.height;
-        m_Encoding = data.encoding;
+        m_Width = width;
+        m_Height = height;
+        m_Encoding = encoding;
     }
 
     void GpuTexture::release() noexcept {

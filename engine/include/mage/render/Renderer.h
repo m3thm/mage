@@ -139,6 +139,7 @@ namespace mage {
         struct ModelResource {
             std::vector<ModelMeshResource> meshes;
             std::vector<ModelNodeResource> nodes;
+            std::vector<TextureHandle> ownedTextures;
             std::vector<MeshHandle> ownedMeshes;
             std::vector<MaterialHandle> ownedMaterials;    
         };

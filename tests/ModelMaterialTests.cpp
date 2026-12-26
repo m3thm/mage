@@ -183,6 +183,30 @@ int main() {
         expect(!makeModelMaterialDesc(bad, shader).has_value(), "Invalid alpha mode rejected");
     }
 
+    {
+        ModelMaterial mapped;
+        mapped.metallicFactor = 0.65f;
+        mapped.roughnessFactor = 0.25f;
+        mapped.occlusionStrength = 0.4f;
+        mapped.metallicRoughnessTexture = ModelTextureRef{};
+        const auto desc = makeModelMaterialDesc(mapped, shader);
+        expect(desc && near(desc->params.metallicRoughness.x, 0.65f) &&
+            near(desc->params.metallicRoughness.y, 0.25f),
+            "Mapped material preserves the authored linear factors");
+        expect(desc && near(desc->params.occlusionStrength, 0.4f),
+            "Occlusion strength reaches material parameters");
+
+        mapped.metallicRoughnessTexture.reset();
+        const auto plain = makeModelMaterialDesc(mapped, shader);
+        expect(plain && plain->params.metallicRoughness.x < 0.0f,
+            "Unmapped materials retain constant Phong parameters");
+
+        for (float strength : { -0.01f, 1.01f, std::numeric_limits<float>::quiet_NaN() }) {
+            mapped.occlusionStrength = strength;
+            expect(!makeModelMaterialDesc(mapped, shader), "Invalid occlusion strength rejected");
+        }
+    }
+
     std::cout << "Failures: " << failures << '\n';
 
     return failures == 0 ? 0 : 1;
