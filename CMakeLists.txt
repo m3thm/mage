@@ -169,4 +169,20 @@ if(BUILD_TESTING)
         NAME mage_cubemap_tests
         COMMAND mage_cubemap_tests
     )
+
+    add_executable(mage_gltf_tests
+        tests/GltfTests.cpp
+    )
+
+    target_link_libraries(
+        mage_gltf_tests
+        PRIVATE mage_engine
+    )
+
+    mage_enable_warnings(mage_gltf_tests)
+
+    add_test(
+        NAME mage_gltf_tests
+        COMMAND mage_gltf_tests
+    )
 endif()

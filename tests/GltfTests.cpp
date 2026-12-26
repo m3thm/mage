@@ -1,0 +1,883 @@
+#include <mage/assets/GltfLoader.h>
+#include <mage/core/ModelData.h>
+
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iostream>
+#include <optional>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+namespace {
+
+    using namespace mage;
+
+    bool nearFloat(float a, float b) {
+        return std::fabs(a - b) <= 1e-5f;
+    }
+
+    bool nearVec2(const glm::vec2& a, const glm::vec2& b) {
+        return nearFloat(a.x, b.x) && nearFloat(a.y, b.y);
+    }
+
+    bool nearVec3(const glm::vec3& a, const glm::vec3& b) {
+        return nearFloat(a.x, b.x) && nearFloat(a.y, b.y) && nearFloat(a.z, b.z);
+    }
+
+    bool nearVec4(const glm::vec4& a, const glm::vec4& b) {
+        return nearFloat(a.x, b.x) && nearFloat(a.y, b.y) &&
+            nearFloat(a.z, b.z) && nearFloat(a.w, b.w);
+    }
+
+    bool isIdentity(const glm::mat4& matrix) {
+        const glm::mat4 identity{ 1.0f };
+
+        for (int column = 0; column < 4; ++column) {
+            for (int row = 0; row < 4; ++row) {
+                if (!nearFloat(matrix[column][row], identity[column][row])) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    struct TempDirectory {
+        std::filesystem::path path;
+
+        TempDirectory() {
+            const auto tick = std::chrono::steady_clock::now().time_since_epoch().count();
+            path = std::filesystem::temp_directory_path() /
+                ("mage_gltf_tests_" + std::to_string(tick));
+            std::filesystem::create_directories(path);
+        }
+
+        ~TempDirectory() {
+            std::error_code error;
+            std::filesystem::remove_all(path, error);
+        }
+
+        TempDirectory(const TempDirectory&) = delete;
+        TempDirectory& operator=(const TempDirectory&) = delete;
+    };
+
+    void writeTextFile(const std::filesystem::path& path, const std::string& content) {
+        std::ofstream output(path, std::ios::binary);
+
+        if (!output) {
+            throw std::runtime_error("Cannot create test file: " + path.u8string());
+        }
+
+        output.write(content.data(), static_cast<std::streamsize>(content.size()));
+
+        if (!output) {
+            throw std::runtime_error("Cannot write test file: " + path.u8string());
+        }
+    }
+
+    void writeBinaryFile(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes) {
+        std::ofstream output(path, std::ios::binary);
+
+        if (!output) {
+            throw std::runtime_error("Cannot create test file: " + path.u8string());
+        }
+
+        if (!bytes.empty()) {
+            output.write(
+                reinterpret_cast<const char*>(bytes.data()),
+                static_cast<std::streamsize>(bytes.size())
+            );
+        }
+
+        if (!output) {
+            throw std::runtime_error("Cannot write test file: " + path.u8string());
+        }
+    }
+
+    class GltfBuilder {
+    public:
+        explicit GltfBuilder(std::filesystem::path basePath)
+            : m_BasePath(std::move(basePath)),
+              m_BinName(m_BasePath.filename().string() + ".bin") {
+        }
+
+        std::size_t addVec2(const std::vector<float>& values) {
+            return addFloats(values, 2, "VEC2");
+        }
+
+        std::size_t addVec3(const std::vector<float>& values) {
+            return addFloats(values, 3, "VEC3");
+        }
+
+        std::size_t addVec4(const std::vector<float>& values) {
+            return addFloats(values, 4, "VEC4");
+        }
+
+        std::size_t addScalar(
+            const std::vector<float>& values,
+            const std::string& extraJson = ""
+        ) {
+            return addFloats(values, 1, "SCALAR", extraJson);
+        }
+
+        std::size_t addFloats(
+            const std::vector<float>& values,
+            std::size_t components,
+            const char* type,
+            const std::string& extraJson = ""
+        ) {
+            if (components == 0 || values.empty() || values.size() % components != 0) {
+                throw std::runtime_error("Invalid float accessor fixture");
+            }
+
+            const std::size_t view = addView(values.data(), values.size() * sizeof(float));
+            m_Accessors.push_back(Accessor{
+                view,
+                5126,
+                values.size() / components,
+                type,
+                false,
+                extraJson
+            });
+
+            return m_Accessors.size() - 1;
+        }
+
+        std::size_t addIndices(
+            const std::vector<std::uint32_t>& values,
+            std::uint32_t componentType = 5123
+        ) {
+            if (values.empty()) {
+                throw std::runtime_error("Empty index accessor fixture");
+            }
+
+            std::vector<std::uint8_t> bytes;
+
+            for (const std::uint32_t value : values) {
+                if (componentType == 5121) {
+                    if (value > 0xFFu) {
+                        throw std::runtime_error("Index does not fit UNSIGNED_BYTE");
+                    }
+                    bytes.push_back(static_cast<std::uint8_t>(value));
+                } else if (componentType == 5123) {
+                    if (value > 0xFFFFu) {
+                        throw std::runtime_error("Index does not fit UNSIGNED_SHORT");
+                    }
+                    bytes.push_back(static_cast<std::uint8_t>(value & 0xFFu));
+                    bytes.push_back(static_cast<std::uint8_t>((value >> 8) & 0xFFu));
+                } else if (componentType == 5125) {
+                    bytes.push_back(static_cast<std::uint8_t>(value & 0xFFu));
+                    bytes.push_back(static_cast<std::uint8_t>((value >> 8) & 0xFFu));
+                    bytes.push_back(static_cast<std::uint8_t>((value >> 16) & 0xFFu));
+                    bytes.push_back(static_cast<std::uint8_t>((value >> 24) & 0xFFu));
+                } else {
+                    throw std::runtime_error("Unsupported index accessor fixture type");
+                }
+            }
+
+            const std::size_t view = addView(bytes.data(), bytes.size());
+            m_Accessors.push_back(Accessor{
+                view,
+                componentType,
+                values.size(),
+                "SCALAR",
+                false,
+                ""
+            });
+
+            return m_Accessors.size() - 1;
+        }
+
+        std::filesystem::path write(const std::string& body) {
+            std::filesystem::path gltfPath = m_BasePath;
+            gltfPath += ".gltf";
+
+            std::filesystem::path binPath = m_BasePath;
+            binPath += ".bin";
+
+            writeBinaryFile(binPath, m_Buffer);
+            writeTextFile(gltfPath, buildJson(body, false));
+
+            return gltfPath;
+        }
+
+        std::filesystem::path writeGlb(const std::string& body) {
+            std::string json = buildJson(body, true);
+
+            while (json.size() % 4 != 0) {
+                json.push_back(' ');
+            }
+
+            std::vector<std::uint8_t> binary = m_Buffer;
+
+            while (binary.size() % 4 != 0) {
+                binary.push_back(0);
+            }
+
+            const std::uint32_t totalLength = static_cast<std::uint32_t>(
+                12 + 8 + json.size() + 8 + binary.size()
+            );
+
+            std::vector<std::uint8_t> glb;
+            glb.reserve(totalLength);
+
+            appendUint32(glb, 0x46546C67u); // "glTF"
+            appendUint32(glb, 2u);
+            appendUint32(glb, totalLength);
+
+            appendUint32(glb, static_cast<std::uint32_t>(json.size()));
+            appendUint32(glb, 0x4E4F534Au); // "JSON"
+            glb.insert(glb.end(), json.begin(), json.end());
+
+            appendUint32(glb, static_cast<std::uint32_t>(binary.size()));
+            appendUint32(glb, 0x004E4942u); // "BIN\0"
+            glb.insert(glb.end(), binary.begin(), binary.end());
+
+            std::filesystem::path glbPath = m_BasePath;
+            glbPath += ".glb";
+            writeBinaryFile(glbPath, glb);
+
+            return glbPath;
+        }
+
+    private:
+        struct BufferView {
+            std::size_t offset = 0;
+            std::size_t length = 0;
+        };
+
+        struct Accessor {
+            std::size_t view = 0;
+            std::uint32_t componentType = 0;
+            std::size_t count = 0;
+            std::string type;
+            bool normalized = false;
+            std::string extraJson;
+        };
+
+        static void appendUint32(std::vector<std::uint8_t>& out, std::uint32_t value) {
+            out.push_back(static_cast<std::uint8_t>(value & 0xFFu));
+            out.push_back(static_cast<std::uint8_t>((value >> 8) & 0xFFu));
+            out.push_back(static_cast<std::uint8_t>((value >> 16) & 0xFFu));
+            out.push_back(static_cast<std::uint8_t>((value >> 24) & 0xFFu));
+        }
+
+        std::size_t addView(const void* data, std::size_t byteCount) {
+            while (m_Buffer.size() % 4 != 0) {
+                m_Buffer.push_back(0);
+            }
+
+            const std::size_t offset = m_Buffer.size();
+            const auto* bytes = static_cast<const std::uint8_t*>(data);
+            m_Buffer.insert(m_Buffer.end(), bytes, bytes + byteCount);
+            m_Views.push_back(BufferView{ offset, byteCount });
+
+            return m_Views.size() - 1;
+        }
+
+        std::string buildJson(const std::string& body, bool embeddedBuffer) const {
+            std::ostringstream out;
+            out << R"({"asset":{"version":"2.0"},"buffers":[{"byteLength":)" << m_Buffer.size();
+
+            if (!embeddedBuffer) {
+                out << R"(,"uri":")" << m_BinName << '"';
+            }
+
+            out << R"(}],"bufferViews":[)";
+
+            for (std::size_t i = 0; i < m_Views.size(); ++i) {
+                if (i != 0) {
+                    out << ',';
+                }
+
+                out << R"({"buffer":0,"byteOffset":)" << m_Views[i].offset
+                    << R"(,"byteLength":)" << m_Views[i].length << '}';
+            }
+
+            out << R"(],"accessors":[)";
+
+            for (std::size_t i = 0; i < m_Accessors.size(); ++i) {
+                if (i != 0) {
+                    out << ',';
+                }
+
+                const Accessor& accessor = m_Accessors[i];
+                out << R"({"bufferView":)" << accessor.view
+                    << R"(,"componentType":)" << accessor.componentType
+                    << R"(,"count":)" << accessor.count
+                    << R"(,"type":")" << accessor.type << '"';
+
+                if (accessor.normalized) {
+                    out << R"(,"normalized":true)";
+                }
+
+                if (!accessor.extraJson.empty()) {
+                    out << ',' << accessor.extraJson;
+                }
+
+                out << '}';
+            }
+
+            out << ']';
+
+            if (!body.empty()) {
+                out << ',' << body;
+            }
+
+            out << '}';
+
+            return out.str();
+        }
+
+        std::filesystem::path m_BasePath;
+        std::string m_BinName;
+        std::vector<std::uint8_t> m_Buffer;
+        std::vector<BufferView> m_Views;
+        std::vector<Accessor> m_Accessors;
+    };
+
+    std::string basicPrimitive(
+        std::size_t position,
+        std::size_t normal,
+        std::optional<std::size_t> indices = std::nullopt
+    ) {
+        std::string primitive = R"({"attributes":{"POSITION":)" + std::to_string(position) +
+            R"(,"NORMAL":)" + std::to_string(normal) + '}';
+
+        if (indices.has_value()) {
+            primitive += R"(,"indices":)" + std::to_string(*indices);
+        }
+
+        primitive += '}';
+        return primitive;
+    }
+
+    std::string onePrimitiveScene(
+        const std::string& primitiveJson,
+        const std::string& extraDocument = ""
+    ) {
+        return std::string(R"("meshes":[{"primitives":[)") + primitiveJson + "]}]" +
+            R"(,"nodes":[{"mesh":0}],"scenes":[{"nodes":[0]}],"scene":0)" + extraDocument;
+    }
+
+    void addTriangle(GltfBuilder& builder, std::size_t& position, std::size_t& normal) {
+        position = builder.addVec3({
+            0.0f, 0.0f, 0.0f,
+            1.0f, 0.0f, 0.0f,
+            0.0f, 1.0f, 0.0f
+        });
+
+        normal = builder.addVec3({
+            0.0f, 0.0f, 1.0f,
+            0.0f, 0.0f, 1.0f,
+            0.0f, 0.0f, 1.0f
+        });
+    }
+
+    class WarningCapture {
+    public:
+        WarningCapture() : m_OldBuffer(std::clog.rdbuf(m_Stream.rdbuf())) {
+        }
+
+        ~WarningCapture() {
+            std::clog.rdbuf(m_OldBuffer);
+        }
+
+        WarningCapture(const WarningCapture&) = delete;
+        WarningCapture& operator=(const WarningCapture&) = delete;
+
+        std::string text() {
+            std::clog.flush();
+            return m_Stream.str();
+        }
+
+    private:
+        std::ostringstream m_Stream;
+        std::streambuf* m_OldBuffer = nullptr;
+    };
+
+    class TestRunner {
+    public:
+        int failures = 0;
+
+        void expect(bool condition, const char* name) {
+            if (!condition) {
+                std::cerr << "FAILED: " << name << '\n';
+                ++failures;
+            }
+        }
+
+        void throwsContaining(
+            const std::function<void()>& action,
+            const std::string& expected,
+            const char* name
+        ) {
+            try {
+                action();
+            } catch (const std::runtime_error& error) {
+                const std::string message = error.what();
+
+                if (message.find(expected) == std::string::npos) {
+                    std::cerr << "FAILED: " << name << " (error did not contain '" << expected
+                        << "': " << message << ")\n";
+                    ++failures;
+                }
+
+                return;
+            } catch (...) {
+                std::cerr << "FAILED: " << name << " (threw a non-runtime_error)\n";
+                ++failures;
+                return;
+            }
+
+            std::cerr << "FAILED: " << name << " (did not throw)\n";
+            ++failures;
+        }
+    };
+
+    void testIndexedTriangle(const std::filesystem::path& root, TestRunner& test) {
+        GltfBuilder builder(root / "indexed");
+
+        const std::size_t position = builder.addVec3({
+            0.0f, 0.0f, 0.0f,
+            1.0f, 0.0f, 0.0f,
+            0.0f, 1.0f, 0.0f
+        });
+        const std::size_t normal = builder.addVec3({
+            0.0f, 0.0f, 2.0f,
+            0.0f, 0.0f, 2.0f,
+            0.0f, 0.0f, 2.0f
+        });
+        const std::size_t uv = builder.addVec2({
+            0.0f, 0.0f,
+            1.0f, 0.0f,
+            0.0f, 1.0f
+        });
+        const std::size_t tangent = builder.addVec4({
+            2.0f, 0.0f, 0.0f, 1.0f,
+            2.0f, 0.0f, 0.0f, 1.0f,
+            2.0f, 0.0f, 0.0f, 1.0f
+        });
+        const std::size_t indices = builder.addIndices({ 0, 1, 2 }, 5123);
+
+        const std::string primitive =
+            R"({"attributes":{"POSITION":)" + std::to_string(position) +
+            R"(,"NORMAL":)" + std::to_string(normal) +
+            R"(,"TEXCOORD_0":)" + std::to_string(uv) +
+            R"(,"TANGENT":)" + std::to_string(tangent) +
+            R"(},"indices":)" + std::to_string(indices) + '}';
+
+        const ModelData model = GltfLoader::load(builder.write(onePrimitiveScene(primitive)));
+
+        test.expect(model.meshes.size() == 1, "Indexed triangle creates one mesh");
+        test.expect(model.meshes[0].primitives.size() == 1, "Indexed triangle creates one primitive");
+        test.expect(model.materials.empty(), "Unassigned material does not create ModelMaterial");
+        test.expect(model.nodes.size() == 1, "Indexed triangle creates one node");
+        test.expect(model.nodes[0].mesh == 0, "Node references mesh 0");
+        test.expect(isIdentity(model.nodes[0].world), "Node without transform has identity world matrix");
+
+        const ModelPrimitive& primitiveData = model.meshes[0].primitives[0];
+        test.expect(!primitiveData.material.has_value(), "Missing material is nullopt");
+
+        const MeshData& mesh = primitiveData.mesh;
+        test.expect(mesh.vertices.size() == 3, "Indexed triangle keeps three vertices");
+        test.expect(
+            mesh.indices.size() == 3 && mesh.indices[0] == 0 && mesh.indices[1] == 1 && mesh.indices[2] == 2,
+            "16-bit indices are unpacked to uint32"
+        );
+        test.expect(
+            mesh.submeshes.size() == 1 &&
+            mesh.submeshes[0].firstIndex == 0 &&
+            mesh.submeshes[0].indexCount == 3 &&
+            mesh.submeshes[0].materialSlot == 0,
+            "Indexed triangle creates one submesh"
+        );
+        test.expect(mesh.bounds.isValid(), "Indexed triangle bounds are valid");
+        test.expect(
+            nearVec3(mesh.bounds.minimum, glm::vec3{ 0.0f, 0.0f, 0.0f }) &&
+            nearVec3(mesh.bounds.maximum, glm::vec3{ 1.0f, 1.0f, 0.0f }),
+            "Indexed triangle bounds cover positions"
+        );
+
+        test.expect(nearVec3(mesh.vertices[1].position, glm::vec3{ 1.0f, 0.0f, 0.0f }), "Position is parsed");
+        test.expect(nearVec3(mesh.vertices[2].normal, glm::vec3{ 0.0f, 0.0f, 1.0f }), "Normal is normalized");
+        test.expect(nearVec2(mesh.vertices[2].uv, glm::vec2{ 0.0f, 1.0f }), "UV is parsed");
+        test.expect(
+            nearVec4(mesh.vertices[2].tangent, glm::vec4{ 1.0f, 0.0f, 0.0f, 1.0f }),
+            "Tangent direction is normalized and w is preserved"
+        );
+    }
+
+    void testNonIndexedTriangle(const std::filesystem::path& root, TestRunner& test) {
+        GltfBuilder builder(root / "non_indexed");
+        std::size_t position = 0;
+        std::size_t normal = 0;
+        addTriangle(builder, position, normal);
+
+        const ModelData model = GltfLoader::load(
+            builder.write(onePrimitiveScene(basicPrimitive(position, normal)))
+        );
+
+        test.expect(model.meshes.size() == 1 && model.meshes[0].primitives.size() == 1,
+            "Non-indexed triangle creates one primitive");
+        test.expect(model.nodes.size() == 1, "Non-indexed triangle creates one node");
+
+        const ModelPrimitive& primitive = model.meshes[0].primitives[0];
+        const MeshData& mesh = primitive.mesh;
+
+        test.expect(mesh.vertices.size() == 3, "Non-indexed triangle keeps three vertices");
+        test.expect(
+            mesh.indices.size() == 3 && mesh.indices[0] == 0 && mesh.indices[1] == 1 && mesh.indices[2] == 2,
+            "Non-indexed triangle gets sequential indices"
+        );
+        test.expect(mesh.submeshes.size() == 1 && mesh.submeshes[0].indexCount == 3,
+            "Non-indexed triangle creates one submesh");
+        test.expect(mesh.bounds.isValid(), "Non-indexed triangle bounds are valid");
+        test.expect(nearVec2(mesh.vertices[0].uv, glm::vec2{ 0.0f, 0.0f }), "Missing UV defaults to zero");
+        test.expect(nearVec4(mesh.vertices[0].tangent, glm::vec4{ 0.0f, 0.0f, 0.0f, 0.0f }),
+            "Missing tangent defaults to zero");
+        test.expect(!primitive.material.has_value(), "Missing material stays nullopt");
+    }
+
+    void testGlb(const std::filesystem::path& root, TestRunner& test) {
+        GltfBuilder builder(root / "embedded");
+        std::size_t position = 0;
+        std::size_t normal = 0;
+        addTriangle(builder, position, normal);
+
+        const ModelData model = GltfLoader::load(
+            builder.writeGlb(onePrimitiveScene(basicPrimitive(position, normal)))
+        );
+
+        test.expect(model.meshes.size() == 1 && model.meshes[0].primitives.size() == 1,
+            "GLB creates one mesh and one primitive");
+        test.expect(model.meshes[0].primitives[0].mesh.vertices.size() == 3,
+            "GLB loads embedded buffer vertices");
+        test.expect(
+            model.meshes[0].primitives[0].mesh.indices.size() == 3,
+            "GLB generates indices for a non-indexed triangle"
+        );
+    }
+
+    void testSharedMeshHierarchy(const std::filesystem::path& root, TestRunner& test) {
+        GltfBuilder builder(root / "hierarchy");
+        std::size_t position = 0;
+        std::size_t normal = 0;
+        addTriangle(builder, position, normal);
+
+        const std::string body =
+            std::string(R"("meshes":[{"primitives":[)") + basicPrimitive(position, normal) + "]}]" +
+            R"(,"nodes":[{"translation":[1,2,3],"children":[1]},{"mesh":0,"translation":[4,0,0],"children":[2]},{"mesh":0,"translation":[0,5,0],"scale":[2,2,2]}],"scenes":[{"nodes":[0]}],"scene":0)";
+
+        const ModelData model = GltfLoader::load(builder.write(body));
+
+        test.expect(model.meshes.size() == 1, "Shared mesh is stored once");
+        test.expect(model.nodes.size() == 2, "Only nodes with meshes become ModelNode instances");
+        test.expect(model.nodes[0].mesh == 0 && model.nodes[1].mesh == 0,
+            "Both renderable nodes reference the shared mesh");
+
+        const glm::vec4 firstPoint = model.nodes[0].world * glm::vec4{ 1.0f, 0.0f, 0.0f, 1.0f };
+        const glm::vec4 secondPoint = model.nodes[1].world * glm::vec4{ 1.0f, 0.0f, 0.0f, 1.0f };
+        const glm::vec4 secondYPoint = model.nodes[1].world * glm::vec4{ 0.0f, 1.0f, 0.0f, 1.0f };
+
+        test.expect(nearVec4(firstPoint, glm::vec4{ 6.0f, 2.0f, 3.0f, 1.0f }),
+            "Child world translation includes parent translation");
+        test.expect(nearVec4(secondPoint, glm::vec4{ 7.0f, 7.0f, 3.0f, 1.0f }),
+            "Grandchild world transform includes translation and scale");
+        test.expect(nearVec4(secondYPoint, glm::vec4{ 5.0f, 9.0f, 3.0f, 1.0f }),
+            "Grandchild world transform applies its scale");
+    }
+
+    void testMaterialParsing(const std::filesystem::path& root, TestRunner& test) {
+        GltfBuilder builder(root / "materials");
+        std::size_t position = 0;
+        std::size_t normal = 0;
+        addTriangle(builder, position, normal);
+        const std::size_t indices = builder.addIndices({ 0, 1, 2 }, 5123);
+
+        const std::string primitive =
+            R"({"attributes":{"POSITION":)" + std::to_string(position) +
+            R"(,"NORMAL":)" + std::to_string(normal) +
+            R"(},"indices":)" + std::to_string(indices) + R"(,"material":0})";
+
+        const std::string body =
+            std::string(R"("meshes":[{"primitives":[)") + primitive + ',' + primitive + "]}]" +
+            R"(,"nodes":[{"mesh":0}],"scenes":[{"nodes":[0]}],"scene":0)" +
+            R"(,"materials":[{"name":"painted","pbrMetallicRoughness":{"baseColorFactor":[0.25,0.5,0.75,0.8],"metallicFactor":0.3,"roughnessFactor":0.7},"emissiveFactor":[0.1,0.2,0.3],"normalTexture":{"index":0,"scale":0.75},"alphaMode":"MASK","alphaCutoff":0.25,"doubleSided":true}],"textures":[{"source":0}],"images":[{"uri":"normal.png"}])";
+
+        std::string warnings;
+        ModelData model;
+
+        {
+            WarningCapture capture;
+            model = GltfLoader::load(builder.write(body));
+            warnings = capture.text();
+        }
+
+        test.expect(model.meshes.size() == 1 && model.meshes[0].primitives.size() == 2,
+            "Two-primitive mesh is parsed");
+        test.expect(model.materials.size() == 1, "Shared material is stored once");
+        test.expect(
+            model.meshes[0].primitives[0].material.has_value() &&
+            *model.meshes[0].primitives[0].material == 0 &&
+            model.meshes[0].primitives[1].material.has_value() &&
+            *model.meshes[0].primitives[1].material == 0,
+            "Both primitives reference material 0"
+        );
+
+        const ModelMaterial& material = model.materials[0];
+        test.expect(
+            nearFloat(material.baseColorFactor.r, 0.25f) &&
+            nearFloat(material.baseColorFactor.g, 0.5f) &&
+            nearFloat(material.baseColorFactor.b, 0.75f) &&
+            nearFloat(material.baseColorFactor.a, 0.8f),
+            "Base colour factor is parsed"
+        );
+        test.expect(
+            nearFloat(material.emissiveFactor.r, 0.1f) &&
+            nearFloat(material.emissiveFactor.g, 0.2f) &&
+            nearFloat(material.emissiveFactor.b, 0.3f),
+            "Emissive factor is parsed"
+        );
+        test.expect(nearFloat(material.metallicFactor, 0.3f), "Metallic factor is parsed");
+        test.expect(nearFloat(material.roughnessFactor, 0.7f), "Roughness factor is parsed");
+        test.expect(nearFloat(material.normalScale, 0.75f), "Normal scale is parsed");
+        test.expect(material.alphaMode == ModelAlphaMode::Mask, "Alpha mode MASK is parsed");
+        test.expect(nearFloat(material.alphaCutoff, 0.25f), "Alpha cutoff is parsed");
+        test.expect(material.doubleSided, "Double-sided flag is parsed");
+        test.expect(warnings.find("texture references are not loaded yet") != std::string::npos,
+            "Unsupported texture references emit a warning");
+        test.expect(warnings.find("normal") != std::string::npos, "Material warning identifies texture use");
+    }
+
+    void testDefaultMaterial(const std::filesystem::path& root, TestRunner& test) {
+        GltfBuilder builder(root / "default_material");
+        std::size_t position = 0;
+        std::size_t normal = 0;
+        addTriangle(builder, position, normal);
+
+        const std::string primitive =
+            R"({"attributes":{"POSITION":)" + std::to_string(position) +
+            R"(,"NORMAL":)" + std::to_string(normal) + R"(},"material":0})";
+
+        const ModelData model = GltfLoader::load(
+            builder.write(onePrimitiveScene(primitive, R"(,"materials":[{}])"))
+        );
+
+        test.expect(model.materials.size() == 1, "Empty material object is parsed");
+        const ModelMaterial& material = model.materials[0];
+
+        test.expect(nearVec4(material.baseColorFactor, glm::vec4{ 1.0f }), "Default base colour is white");
+        test.expect(nearVec3(material.emissiveFactor, glm::vec3{ 0.0f }), "Default emissive is black");
+        test.expect(nearFloat(material.metallicFactor, 1.0f), "Default metallic factor is 1");
+        test.expect(nearFloat(material.roughnessFactor, 1.0f), "Default roughness factor is 1");
+        test.expect(nearFloat(material.normalScale, 1.0f), "Default normal scale is 1");
+        test.expect(material.alphaMode == ModelAlphaMode::Opaque, "Default alpha mode is OPAQUE");
+        test.expect(nearFloat(material.alphaCutoff, 0.5f), "Default alpha cutoff is 0.5");
+        test.expect(!material.doubleSided, "Default material is single-sided");
+    }
+
+    void testRejections(const std::filesystem::path& root, TestRunner& test) {
+        {
+            GltfBuilder builder(root / "reject_mode");
+            std::size_t position = 0;
+            std::size_t normal = 0;
+            addTriangle(builder, position, normal);
+            const std::size_t indices = builder.addIndices({ 0, 1, 2 }, 5123);
+            const std::string primitive =
+                R"({"attributes":{"POSITION":)" + std::to_string(position) +
+                R"(,"NORMAL":)" + std::to_string(normal) +
+                R"(},"indices":)" + std::to_string(indices) + R"(,"mode":5})";
+
+            const auto path = builder.write(onePrimitiveScene(primitive));
+            test.throwsContaining(
+                [&path] { (void)GltfLoader::load(path); },
+                "TRIANGLE_STRIP",
+                "Rejects non-triangle primitive mode"
+            );
+        }
+
+        {
+            GltfBuilder builder(root / "reject_missing_normal");
+            const std::size_t position = builder.addVec3({
+                0.0f, 0.0f, 0.0f,
+                1.0f, 0.0f, 0.0f,
+                0.0f, 1.0f, 0.0f
+            });
+            const std::string primitive =
+                R"({"attributes":{"POSITION":)" + std::to_string(position) + "}}";
+
+            const auto path = builder.write(onePrimitiveScene(primitive));
+            test.throwsContaining(
+                [&path] { (void)GltfLoader::load(path); },
+                "NORMAL",
+                "Rejects missing normals"
+            );
+        }
+
+        {
+            GltfBuilder builder(root / "reject_missing_position");
+            const std::size_t normal = builder.addVec3({
+                0.0f, 0.0f, 1.0f,
+                0.0f, 0.0f, 1.0f,
+                0.0f, 0.0f, 1.0f
+            });
+            const std::string primitive =
+                R"({"attributes":{"NORMAL":)" + std::to_string(normal) + "}}";
+
+            const auto path = builder.write(onePrimitiveScene(primitive));
+            test.throwsContaining(
+                [&path] { (void)GltfLoader::load(path); },
+                "POSITION",
+                "Rejects missing positions"
+            );
+        }
+
+        {
+            GltfBuilder builder(root / "reject_index_range");
+            std::size_t position = 0;
+            std::size_t normal = 0;
+            addTriangle(builder, position, normal);
+            const std::size_t indices = builder.addIndices({ 0, 1, 3 }, 5123);
+
+            const auto path = builder.write(
+                onePrimitiveScene(basicPrimitive(position, normal, indices))
+            );
+            test.throwsContaining(
+                [&path] { (void)GltfLoader::load(path); },
+                "failed to validate",
+                "Rejects out-of-range index"
+            );
+        }
+
+        {
+            GltfBuilder builder(root / "reject_required_extension");
+            std::size_t position = 0;
+            std::size_t normal = 0;
+            addTriangle(builder, position, normal);
+
+            const auto path = builder.write(onePrimitiveScene(
+                basicPrimitive(position, normal),
+                R"(,"extensionsUsed":["KHR_draco_mesh_compression"],"extensionsRequired":["KHR_draco_mesh_compression"])"
+            ));
+            test.throwsContaining(
+                [&path] { (void)GltfLoader::load(path); },
+                "KHR_draco_mesh_compression",
+                "Rejects unsupported required extension naming it"
+            );
+        }
+
+        {
+            const auto path = root / "malformed.gltf";
+            writeTextFile(path, R"({ "asset": { this is not valid json )");
+            test.throwsContaining(
+                [&path] { (void)GltfLoader::load(path); },
+                "invalid JSON",
+                "Rejects malformed glTF JSON"
+            );
+        }
+
+        {
+            GltfBuilder builder(root / "reject_zero_normal");
+            const std::size_t position = builder.addVec3({
+                0.0f, 0.0f, 0.0f,
+                1.0f, 0.0f, 0.0f,
+                0.0f, 1.0f, 0.0f
+            });
+            const std::size_t normal = builder.addVec3({
+                0.0f, 0.0f, 0.0f,
+                0.0f, 0.0f, 1.0f,
+                0.0f, 0.0f, 1.0f
+            });
+
+            const auto path = builder.write(onePrimitiveScene(basicPrimitive(position, normal)));
+            test.throwsContaining(
+                [&path] { (void)GltfLoader::load(path); },
+                "zero-length",
+                "Rejects zero-length normal"
+            );
+        }
+
+        {
+            GltfBuilder builder(root / "reject_skinning");
+            std::size_t position = 0;
+            std::size_t normal = 0;
+            addTriangle(builder, position, normal);
+
+            const auto path = builder.write(onePrimitiveScene(
+                basicPrimitive(position, normal),
+                R"(,"skins":[{"joints":[0]}])"
+            ));
+            test.throwsContaining(
+                [&path] { (void)GltfLoader::load(path); },
+                "skinning",
+                "Rejects skinned assets"
+            );
+        }
+    }
+
+    void testAnimationIgnored(const std::filesystem::path& root, TestRunner& test) {
+        GltfBuilder builder(root / "animation");
+        std::size_t position = 0;
+        std::size_t normal = 0;
+        addTriangle(builder, position, normal);
+
+        const std::size_t time = builder.addScalar(
+            { 0.0f },
+            R"("min":[0.0],"max":[0.0])"
+        );
+        const std::size_t translation = builder.addVec3({ 5.0f, 6.0f, 7.0f });
+
+        const std::string body =
+            std::string(R"("meshes":[{"primitives":[)") + basicPrimitive(position, normal) + "]}]" +
+            R"(,"nodes":[{"mesh":0,"translation":[1,2,3]}],"scenes":[{"nodes":[0]}],"scene":0)" +
+            R"(,"animations":[{"channels":[{"sampler":0,"target":{"node":0,"path":"translation"}}],"samplers":[{"input":)" +
+            std::to_string(time) + R"(,"output":)" + std::to_string(translation) + "}]}]";
+
+        std::string warnings;
+        ModelData model;
+
+        {
+            WarningCapture capture;
+            model = GltfLoader::load(builder.write(body));
+            warnings = capture.text();
+        }
+
+        test.expect(model.meshes.size() == 1 && model.nodes.size() == 1,
+            "Animation asset still loads its static mesh and node");
+        test.expect(warnings.find("animation") != std::string::npos,
+            "Animation emits a warning");
+
+        const glm::vec4 origin = model.nodes[0].world * glm::vec4{ 0.0f, 0.0f, 0.0f, 1.0f };
+        test.expect(nearVec4(origin, glm::vec4{ 1.0f, 2.0f, 3.0f, 1.0f }),
+            "Animation does not overwrite the static node transform");
+    }
+
+}
+
+int main() {
+    TempDirectory temp;
+    TestRunner test;
+
+    testIndexedTriangle(temp.path, test);
+    testNonIndexedTriangle(temp.path, test);
+    testGlb(temp.path, test);
+    testSharedMeshHierarchy(temp.path, test);
+    testMaterialParsing(temp.path, test);
+    testDefaultMaterial(temp.path, test);
+    testRejections(temp.path, test);
+    testAnimationIgnored(temp.path, test);
+
+    std::cout << "Failures: " << test.failures << '\n';
+    return test.failures == 0 ? 0 : 1;
+}

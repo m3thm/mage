@@ -2,6 +2,7 @@ add_library(mage_engine STATIC
     src/render/Camera.cpp
     src/assets/stb_image.cpp
     src/assets/cgltf.cpp
+    src/assets/GltfLoader.cpp
 
     include/mage/render/Camera.h
     include/mage/render/Light.h
@@ -117,6 +118,9 @@ add_library(mage_engine STATIC
     src/render/RenderPass.h
     src/render/RenderPasses.h
     src/render/RenderPasses.cpp
+
+    include/mage/core/ModelData.h
+    include/mage/assets/GltfLoader.h
 )
 
 target_include_directories(mage_engine PUBLIC
