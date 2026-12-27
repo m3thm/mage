@@ -329,6 +329,14 @@ void main() {
                 return false;
             }
 
+            m_BrdfLut = gfx::EnvironmentBaker::integrateBrdf(m_GlState);
+            if (!m_BrdfLut.isValid()) {
+                Log::error("Failed to create the BRDF integration LUT");
+                shutdown();
+                return false;
+            }
+            Log::info("BRDF LUT ready: 512 x 512 RG16F");
+
             if (!m_FrameUniforms.allocate(sizeof(FrameData), UniformUsage::Dynamic)) {
                 Log::error("Failed to allocate frame UBO");
 
@@ -438,6 +446,7 @@ void main() {
 
         m_ShaderFamilies.clear();
         m_Shaders.clear();
+        m_BrdfLut = GpuTexture{};
         m_Cubemaps.clear();
         m_Textures.clear();
         m_Meshes.clear();
@@ -597,6 +606,8 @@ void main() {
             resource.write("uOcclusionMap", static_cast<int>(slotIndex(TextureSlot::Occlusion)));
             resource.write("uShadowMap", static_cast<int>(ShadowMapTextureUnit));
             resource.write("uIrradianceMap", static_cast<int>(IrradianceTextureUnit));
+            resource.write("uPrefilterMap", static_cast<int>(PrefilterTextureUnit));
+            resource.write("uBrdfLut", static_cast<int>(BrdfLutTextureUnit));
         }
 
         ShaderProgram::deactivate();
@@ -1481,6 +1492,11 @@ void main() {
             return false;
         }
 
+        if (view.prefiltered.valid() && !isAlive(view.prefiltered)) {
+            Log::error("RenderView references a stale prefiltered cubemap");
+            return false;
+        }
+
         m_View = view;
 
         if (!std::isfinite(view.diffuseIblStrength) || view.diffuseIblStrength < 0.0f) {
@@ -1693,6 +1709,9 @@ void main() {
         );
         lighting.ambient[3] = irradiance ? m_View.diffuseIblStrength : -1.0f;
 
+        const GpuCubemap* prefiltered = m_Cubemaps.get(m_View.prefiltered);
+        lighting.countAndReserved[2] = prefiltered ? 1 : 0;
+
         if (!m_FrameUniforms.upload(&frame, sizeof(frame)) || !m_LightUniforms.upload(&lighting, sizeof(lighting))) {
             Log::error("Failed to upload frame uniform data");
             return false;
@@ -1717,6 +1736,8 @@ void main() {
             static_cast<QueueExecutor&>(*this),
             skybox,
             irradiance,
+            prefiltered,
+            m_BrdfLut,
             m_Wireframe,
             shadowsEnabled
         };

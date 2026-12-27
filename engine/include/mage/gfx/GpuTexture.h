@@ -3,7 +3,7 @@
 #include <mage/core/TextureData.h>
 
 namespace mage {
-
+    namespace gfx { class EnvironmentBaker; }
     struct ModelImage;
     struct ModelSampler;
 
@@ -31,6 +31,7 @@ namespace mage {
         void bindToUnit(unsigned int unit) const;
 
     private:
+        friend class gfx::EnvironmentBaker;
         unsigned int m_Texture = 0;
 
         int m_Width = 0;

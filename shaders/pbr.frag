@@ -35,6 +35,8 @@ uniform sampler2D uMetallicRoughnessMap;
 uniform sampler2D uOcclusionMap;
 uniform sampler2D uShadowMap;
 uniform samplerCube uIrradianceMap;
+uniform samplerCube uPrefilterMap;
+uniform sampler2D uBrdfLut;
 
 in vec3 surfacePosition;
 uniform mat3 uNormalMatrix;
@@ -213,17 +215,27 @@ void main() {
 
     float ao = mix(1.0, texture(uOcclusionMap, surfaceUV).r, material.emissive.w);
     
-    vec3 indirect = (1.0 - mr.x) * baseColor * lighting.ambient.rgb;
-    if (lighting.ambient.w >= 0.0) {
-        indirect = vec3(0.0);
-        if (lighting.ambient.w > 0.0 && dot(normal, normal) > 0.0) {
-            float nv = clamp(dot(normal, observer), 0.0, 1.0);
-            vec3 f0 = mix(vec3(0.04), baseColor, mr.x);
+    vec3 indirect = vec3(0.0);
+    if (lighting.ambient.w < 0.0) {
+        indirect = (1.0 - mr.x) * baseColor * lighting.ambient.rgb;
+    }
+
+    if (dot(normal, normal) > 0.0 && dot(observer, observer) > 0.0) {
+        float nv = clamp(dot(normal, observer), 0.0, 1.0);
+        vec3 f0 = mix(vec3(0.04), baseColor, mr.x);
+        if (lighting.ambient.w > 0.0) {
             vec3 F = f0 + (max(vec3(1.0 - mr.y), f0) - f0)
                           * pow(1.0 - nv, 5.0);
             vec3 kD = (1.0 - F) * (1.0 - mr.x);
             vec3 irradiance = textureLod(uIrradianceMap, normal, 0.0).rgb;
-            indirect = kD * baseColor * irradiance * lighting.ambient.w;
+            indirect += kD * baseColor * irradiance * lighting.ambient.w;
+        }
+
+        if (lighting.countAndReserved.z != 0) {
+            vec3 R = reflect(-observer, normal);
+            vec3 radiance = textureLod(uPrefilterMap, R, mr.y * 4.0).rgb;
+            vec2 ab = textureLod(uBrdfLut, vec2(nv, mr.y), 0.0).rg;
+            indirect += radiance * (f0 * ab.x + ab.y);
         }
     }
 

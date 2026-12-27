@@ -154,11 +154,14 @@ namespace mage {
         ResourcePool<GpuMesh, MeshTag> m_Meshes;
         ResourcePool<GpuTexture, TextureTag> m_Textures;
         ResourcePool<GpuCubemap, CubemapTag> m_Cubemaps;
+        GpuTexture m_BrdfLut;
+
         struct ShaderFamily {
             ShaderSources sources;
             // Index = HAS_NORMAL_MAP | (ALPHA_TEST << 1). Slot zero is the base program.
             std::array<ShaderHandle, 4> variants{};
         };
+
         ShaderHandle buildShader(const ShaderSources& sources, bool normalMapped, bool alphaTested = false);
         ResourcePool<ShaderProgram, ShaderTag> m_Shaders;
         // Base shader slots own their cached variants until destroy/shutdown.

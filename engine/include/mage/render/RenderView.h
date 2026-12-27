@@ -20,6 +20,7 @@ namespace mage {
         CubemapHandle irradiance{};
         float diffuseIblStrength = 1.0f;
         float skyboxPreviewLod = -1.0f;
+        CubemapHandle prefiltered{};
     };
 
 }

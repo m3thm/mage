@@ -63,6 +63,7 @@ namespace {
 		std::vector<SceneObject> spheres;
 		bool showSphereGrid = true;
 		bool diffuseIbl = true;
+		bool specularIbl = true;
 		int skyPreview = 0; // 0 = source, 1 = irradiance, 2 = GGX
 		float prefilterMip = 0.0f;
 		float diffuseIblStrength = 1.0f;
@@ -317,6 +318,7 @@ namespace {
 
 		ImGui::SeparatorText("Environment");
 		ImGui::Checkbox("Diffuse IBL", &scene.diffuseIbl);
+		ImGui::Checkbox("Specular IBL", &scene.specularIbl);
 		ImGui::SliderFloat("Diffuse strength", &scene.diffuseIblStrength,
 			0.0f, 4.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
 		
@@ -706,6 +708,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 			view.exposure = scene.exposure;
 
 			view.irradiance = irradiance;
+			view.prefiltered = scene.specularIbl ? prefiltered : CubemapHandle{};
 			view.diffuseIblStrength = scene.diffuseIbl ? scene.diffuseIblStrength : 0.0f;
 			
 			CubemapHandle visibleSky = skybox;

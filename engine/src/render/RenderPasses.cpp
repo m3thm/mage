@@ -13,6 +13,16 @@ namespace mage {
     namespace {
         // Authored as display sRGB values; converted once for linear scene rendering.
         const glm::vec3 sceneClearColor = color::srgbToLinear(glm::vec3(0.055f, 0.075f, 0.095f));
+
+        void bindEnvironment(const PassContext& context) {
+            if (context.irradiance) {
+                context.irradiance->bindToUnit(IrradianceTextureUnit);
+            }
+            if (context.prefiltered) {
+                context.prefiltered->bindToUnit(PrefilterTextureUnit);
+                context.brdfLut.bindToUnit(BrdfLutTextureUnit);
+            }
+        }
     }
 
     bool ShadowPass::resize(int width, int height) {
@@ -116,9 +126,7 @@ namespace mage {
 
         context.state.setWireframe(context.wireframe);
 
-        if (context.irradiance) {
-            context.irradiance->bindToUnit(IrradianceTextureUnit);
-        }
+        bindEnvironment(context);
 
         context.queues.execute(context.opaqueQueue, QueueKind::Opaque, context.state, context.stats);
 
@@ -167,9 +175,7 @@ namespace mage {
 
     bool TransparentPass::execute(PassContext& context) {
         if (!context.transparentQueue.empty()) {
-            if (context.irradiance) {
-                context.irradiance->bindToUnit(IrradianceTextureUnit);
-            }
+            bindEnvironment(context);
             context.queues.execute(context.transparentQueue, QueueKind::Transparent,
                 context.state, context.stats);
         }

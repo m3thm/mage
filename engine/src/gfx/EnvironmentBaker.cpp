@@ -153,6 +153,60 @@ void main() {
 }
 )GLSL";
 
+        constexpr const char* brdfFragment = R"GLSL(#version 330 core
+in vec2 faceXY;
+layout(location = 0) out vec2 integrated;
+const float PI = 3.14159265359;
+const uint sampleCount = 1024u;
+
+float radicalInverseVdC(uint bits) {
+    bits = (bits << 16u) | (bits >> 16u);
+    bits = ((bits & 0x55555555u) << 1u) | ((bits & 0xAAAAAAAAu) >> 1u);
+    bits = ((bits & 0x33333333u) << 2u) | ((bits & 0xCCCCCCCCu) >> 2u);
+    bits = ((bits & 0x0F0F0F0Fu) << 4u) | ((bits & 0xF0F0F0F0u) >> 4u);
+    bits = ((bits & 0x00FF00FFu) << 8u) | ((bits & 0xFF00FF00u) >> 8u);
+    return float(bits) * 2.3283064365386963e-10;
+}
+
+vec2 hammersley(uint i) {
+    return vec2(float(i) / float(sampleCount), radicalInverseVdC(i));
+}
+
+vec3 importanceSampleGGX(vec2 xi, float alpha2) {
+    float phi = 2.0 * PI * xi.x;
+    float c = sqrt((1.0 - xi.y) / (1.0 + (alpha2 - 1.0) * xi.y));
+    float s = sqrt(max(0.0, 1.0 - c * c));
+    return vec3(s * cos(phi), s * sin(phi), c);
+}
+
+float geometryIBL(float nx, float k) {
+    return nx / max(nx * (1.0 - k) + k, 1e-7);
+}
+
+void main() {
+    vec2 uv = faceXY * 0.5 + 0.5;
+    float nv = clamp(uv.x, 1e-5, 1.0);
+    float roughness = clamp(uv.y, 0.0, 1.0);
+    float alpha = roughness * roughness;
+    float k = alpha * 0.5;
+    vec3 V = vec3(sqrt(max(0.0, 1.0 - nv * nv)), 0.0, nv);
+    float gv = geometryIBL(nv, k);
+    vec2 sum = vec2(0.0);
+
+    for (uint i = 0u; i < sampleCount; ++i) {
+        vec3 H = importanceSampleGGX(hammersley(i), alpha * alpha);
+        float vh = clamp(dot(V, H), 0.0, 1.0);
+        float nl = 2.0 * vh * H.z - nv;
+        if (nl <= 0.0) continue;
+        float G = gv * geometryIBL(nl, k);
+        float vis = G * vh / max(H.z * nv, 1e-7);
+        float fc = pow(1.0 - vh, 5.0);
+        sum += vec2(1.0 - fc, fc) * vis;
+    }
+    integrated = sum / float(sampleCount);
+}
+)GLSL";
+
         struct CaptureScope {
             GLint viewport[4]{};
             GLint drawFbo{}, program{}, vao{}, active{}, tex2D{}, cube{}, unpack{};
@@ -188,6 +242,70 @@ void main() {
             CaptureScope(const CaptureScope&) = delete;
             CaptureScope& operator=(const CaptureScope&) = delete;
         };
+    }
+
+    GpuTexture EnvironmentBaker::integrateBrdf(GlState& state) {
+        constexpr int side = 512;
+        if (glGetError() != GL_NO_ERROR) {
+            Log::error("Pending GL error before BRDF integration");
+            return {};
+        }
+
+        GpuTexture result;
+        CaptureScope scope;
+        auto shader = ShaderProgram::fromSources(captureVertex, brdfFragment);
+        if (!shader.isValid()) {
+            Log::error("BRDF integration shader failed");
+            return {};
+        }
+
+        glGenTextures(1, &result.m_Texture);
+        glGenFramebuffers(1, &scope.framebuffer);
+        glGenVertexArrays(1, &scope.triangle);
+        if (!result.m_Texture || !scope.framebuffer || !scope.triangle) {
+            Log::error("BRDF integration object allocation failed");
+            return {};
+        }
+
+        glBindTexture(GL_TEXTURE_2D, result.m_Texture);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RG16F, side, side, 0, GL_RG, GL_FLOAT, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, scope.framebuffer);
+        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+            GL_TEXTURE_2D, result.m_Texture, 0);
+        glDrawBuffer(GL_COLOR_ATTACHMENT0);
+        if (glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE ||
+            glGetError() != GL_NO_ERROR) {
+            Log::error("BRDF integration framebuffer failed");
+            return {};
+        }
+
+        RenderState bakeState{};
+        bakeState.depthTest = false;
+        bakeState.depthWrite = false;
+        bakeState.cull = CullMode::None;
+        state.apply(bakeState);
+        state.setWireframe(false);
+        state.setAlphaToCoverage(false);
+
+        glViewport(0, 0, side, side);
+        glBindVertexArray(scope.triangle);
+        shader.activate();
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        if (glGetError() != GL_NO_ERROR) {
+            Log::error("BRDF integration draw failed");
+            return {};
+        }
+
+        result.m_Width = side;
+        result.m_Height = side;
+        result.m_Encoding = TextureEncoding::Linear;
+        return result;
     }
 
     GpuCubemap EnvironmentBaker::capture(const HdrImageData& image, int size,

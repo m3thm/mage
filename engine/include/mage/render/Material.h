@@ -26,6 +26,8 @@ namespace mage {
 
     inline constexpr unsigned int ShadowMapTextureUnit = 5;
     inline constexpr unsigned int IrradianceTextureUnit = 6;
+    inline constexpr unsigned int PrefilterTextureUnit = 7;
+    inline constexpr unsigned int BrdfLutTextureUnit = 8;
 
     using MaterialTextures = std::array<TextureHandle, slotIndex(TextureSlot::Count)>;
 
