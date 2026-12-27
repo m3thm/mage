@@ -210,4 +210,12 @@ if(BUILD_TESTING)
     target_link_libraries(mage_hdr_image_tests PRIVATE mage_engine)
     mage_enable_warnings(mage_hdr_image_tests)
     add_test(NAME mage_hdr_image_tests COMMAND mage_hdr_image_tests)
+
+    add_executable(mage_pbr_asset_tests tests/PbrAssetTests.cpp)
+    target_link_libraries(mage_pbr_asset_tests PRIVATE mage_engine)
+    mage_enable_warnings(mage_pbr_asset_tests)
+    add_test(
+        NAME mage_pbr_asset_tests
+        COMMAND mage_pbr_asset_tests "${PROJECT_SOURCE_DIR}/assets/models"
+    )
 endif()

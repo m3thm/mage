@@ -4,13 +4,15 @@
 
 A cross-platform OpenGL renderer written in C++17. Mage began as a [LearnOpenGL](https://learnopengl.com/) learning project and is growing into an independent rendering library, with the aim of becoming the foundation of a game engine.
 
-![Mage viewport](.github/images/mage-screenshot-0.10.0.png)
+![Mage viewport](.github/images/mage-screenshot-0.11.0.png)
 
 ## Features
 
 - Forward renderer with fixed render passes, sorted draw queues and frustum culling
 - Linear HDR pipeline with tone mapping, sRGB output and MSAA
-- Directional, point and spot lights with Phong shading and directional shadows
+- Metallic-roughness PBR with GGX direct lighting and directional shadows
+- Directional, point and spot lights
+- Image-based lighting with diffuse irradiance, GGX reflections and a BRDF lookup table
 - Static glTF 2.0 models with normal maps and alpha cutouts
 - Skyboxes and alpha-blended transparency
 - Renderer-owned GPU resources with typed generational handles
@@ -44,14 +46,13 @@ The executable is in `build/sandbox/bin/Release/`. CI builds Windows, Ubuntu 24.
 
 WASD to move, mouse to look, scroll to zoom, **F3** for the diagnostics panel, **L** for the flashlight, **F1/F2** for solid or wireframe, **Esc** to exit.
 
-## Roadmap
+## Material lab
 
-- [x] Application foundation and renderer core
-- [x] Render queues, culling and developer tools
-- [x] HDR pipeline and anti-aliasing
-- [x] Skyboxes, transparency and shadows
-- [x] glTF models, normal maps and alpha cutouts
-- [ ] PBR and image-based lighting
+The sandbox shows 25 spheres with a shared mesh, with roughness increasing left to right and metallic increasing top to bottom.
+
+Press **F3** to adjust lighting, sky preview and exposure (disable both direct lights to isolate environment lighting), or **L** to toggle the flashlight in camera mode.
+
+To use your own sky, add a 2:1 Radiance HDR panorama at `assets/environments/workshop.hdr` and rebuild; otherwise, a fresh build uses a procedural one.
 
 ## Limitations
 

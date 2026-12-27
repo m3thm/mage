@@ -80,21 +80,23 @@ jobs:
       - name: Verify runtime assets
         shell: bash
         run: |
+          set -euo pipefail
           runtime="build/sandbox/bin/${{ matrix.config }}"
 
-          test -s "$runtime/shaders/material.glsl"
-          test -s "$runtime/assets/models/crystal_cluster.gltf"
-          test -s "$runtime/assets/models/sun_lattice.gltf"
-          test -s "$runtime/shaders/phong.vert"
-          test -s "$runtime/shaders/phong.frag"
-          test -s "$runtime/shaders/unlit.vert"
-          test -s "$runtime/shaders/unlit.frag"
+          for shader in material.glsl pbr.vert pbr.frag unlit.vert unlit.frag; do
+            test -s "$runtime/shaders/$shader"
+          done
 
-          test -s "$runtime/assets/textures/Wood_Crate_001_basecolor.jpg"
-
-          for shader in basic.vert basic.frag lighting.vert lighting.frag lamp.vert lamp.frag; do
+          for shader in basic.vert basic.frag lighting.vert lighting.frag lamp.vert lamp.frag phong.vert phong.frag; do
             test ! -e "$runtime/shaders/$shader"
           done
+
+          test ! -e "$runtime/assets/models"
+          test ! -e "$runtime/assets/textures"
+
+          if [[ -f assets/environments/workshop.hdr ]]; then
+            test -s "$runtime/assets/environments/workshop.hdr"
+          fi
 
       - name: Package Release build
         if: matrix.config == 'Release' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
