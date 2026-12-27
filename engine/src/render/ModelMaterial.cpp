@@ -56,20 +56,11 @@ namespace mage {
         desc.params.baseColor = material.baseColorFactor;
         desc.params.emissive = glm::vec4(material.emissiveFactor, 0.0f);
 
-        const float metallic = clampUnit(material.metallicFactor);
-        const float roughness = clampUnit(material.roughnessFactor);
+        desc.params.metallic = clampUnit(material.metallicFactor);
+        desc.params.roughness = clampUnit(material.roughnessFactor);
         desc.params.alphaCutoff = material.alphaCutoff;
         desc.params.normalScale = material.normalScale;
         desc.params.occlusionStrength = material.occlusionStrength;
-        if (material.metallicRoughnessTexture) {
-            desc.params.metallicRoughness = { metallic, roughness };
-        }
-
-        const float roughnessSquared = roughness * roughness;
-        const float shininess = 2.0f / std::max(roughnessSquared * roughnessSquared, 1e-4f) - 2.0f;
-
-        desc.params.specularStrength = 0.04f + 0.50f * metallic;
-        desc.params.shininess = std::clamp(shininess, 1.0f, 2048.0f);
 
         desc.state.cull = material.doubleSided ? CullMode::None : CullMode::Back;
 

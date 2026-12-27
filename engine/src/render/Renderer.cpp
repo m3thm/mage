@@ -68,15 +68,10 @@ namespace mage {
         mage::MaterialData packMaterial(const mage::MaterialParams& params) {
             return {
                 packVector(params.baseColor),
-                // Emissive alpha is unused. Keep the existing 48-byte std140 block.
-                { params.emissive.r, params.emissive.g, params.emissive.b, params.occlusionStrength },
-
-                {
-                    params.specularStrength,
-                    params.shininess,
-                    params.metallicRoughness.x,
-                    params.metallicRoughness.y
-                }
+                { params.emissive.r, params.emissive.g, params.emissive.b,
+                  params.occlusionStrength },
+                { params.metallic, params.roughness, params.alphaCutoff,
+                  params.normalScale }
             };
         }
 
@@ -697,15 +692,11 @@ void main() {
             !std::isfinite(desc.params.normalScale) ||
             !std::isfinite(desc.params.occlusionStrength) ||
             desc.params.occlusionStrength < 0.0f || desc.params.occlusionStrength > 1.0f ||
-            !std::isfinite(desc.params.metallicRoughness.x) ||
-            !std::isfinite(desc.params.metallicRoughness.y) ||
-            !std::isfinite(desc.params.specularStrength) ||
-            desc.params.specularStrength < 0.0f ||
-            !std::isfinite(desc.params.shininess) ||
-            desc.params.shininess <= 0.0f) {
-
+            !std::isfinite(desc.params.metallic) ||
+            desc.params.metallic < 0.0f || desc.params.metallic > 1.0f ||
+            !std::isfinite(desc.params.roughness) ||
+            desc.params.roughness < 0.0f || desc.params.roughness > 1.0f) {
             Log::error("Invalid material parameters");
-
             return {};
         }
 

@@ -417,8 +417,8 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	crate.textures[slotIndex(TextureSlot::BaseColor)] = crateTexture;
 
 	crate.params.baseColor = glm::vec4(1.0f);
-	crate.params.specularStrength = 0.10f;
-	crate.params.shininess = 12.0f;
+	crate.params.metallic = 0.0f;
+	crate.params.roughness = 0.65f;
 
 	const auto crateMaterial = renderer.createMaterial(crate);
 
@@ -432,8 +432,8 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 	ground.params.baseColor = color::srgbToLinear(glm::vec4(0.24f, 0.28f, 0.33f, 1.0f));
 
-	ground.params.specularStrength = 0.04f;
-	ground.params.shininess = 12.0f;
+	ground.params.metallic = 0.0f;
+	ground.params.roughness = 0.8f;
 
 	const auto groundMaterial = renderer.createMaterial(ground);
 

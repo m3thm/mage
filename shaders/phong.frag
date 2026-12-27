@@ -186,13 +186,16 @@ void main() {
 
     vec3 observer = unitVector(frame.eyeAndTime.xyz - surfacePosition);
 
-    // glTF packs roughness in G and metallic in B. Keep Phong until Step 11.
-    vec2 gloss = material.surface.xy;
-    if (material.surface.z >= 0.0) {
-        vec2 mr = texture(uMetallicRoughnessMap, surfaceUV).bg * material.surface.zw;
-        float r2 = mr.y * mr.y;
-        gloss = vec2(0.04 + 0.50 * mr.x, clamp(2.0 / max(r2 * r2, 0.0001) - 2.0, 1.0, 2048.0));
-    }
+    // Linear glTF data in metallic, roughness order.
+    vec2 mr = texture(uMetallicRoughnessMap, surfaceUV).bg * material.surface.xy;
+
+    // Temporary Phong approximation. Replace with the BRDF in 11.2.
+    float r2 = mr.y * mr.y;
+    vec2 gloss = vec2(
+        0.04 + 0.50 * mr.x,
+        clamp(2.0 / max(r2 * r2, 0.0001) - 2.0, 1.0, 2048.0)
+    );
+
     float ao = mix(1.0, texture(uOcclusionMap, surfaceUV).r, material.emissive.w);
     vec3 appearance = baseColor * lighting.ambient.rgb * ao
         + material.emissive.rgb * texture(uEmissiveMap, surfaceUV).rgb;
