@@ -3,6 +3,7 @@
 #include <mage/core/CubemapData.h>
 
 namespace mage {
+    namespace gfx { class EnvironmentBaker; }
 
     class GpuCubemap {
     public:
@@ -24,6 +25,8 @@ namespace mage {
         void bindToUnit(unsigned int unit) const;
 
     private:
+        friend class gfx::EnvironmentBaker;
+
         unsigned int m_Texture = 0;
         int m_FaceSize = 0;
         TextureEncoding m_Encoding = TextureEncoding::Linear;

@@ -13,6 +13,16 @@ namespace mage {
     namespace {
         // Authored as display sRGB values; converted once for linear scene rendering.
         const glm::vec3 sceneClearColor = color::srgbToLinear(glm::vec3(0.055f, 0.075f, 0.095f));
+
+        void bindEnvironment(const PassContext& context) {
+            if (context.irradiance) {
+                context.irradiance->bindToUnit(IrradianceTextureUnit);
+            }
+            if (context.prefiltered) {
+                context.prefiltered->bindToUnit(PrefilterTextureUnit);
+                context.brdfLut.bindToUnit(BrdfLutTextureUnit);
+            }
+        }
     }
 
     bool ShadowPass::resize(int width, int height) {
@@ -116,6 +126,8 @@ namespace mage {
 
         context.state.setWireframe(context.wireframe);
 
+        bindEnvironment(context);
+
         context.queues.execute(context.opaqueQueue, QueueKind::Opaque, context.state, context.stats);
 
         return true;
@@ -153,7 +165,7 @@ namespace mage {
         const glm::mat4 rotationOnlyView(glm::mat3(context.view.view));
         const glm::mat4 skyboxViewProjection = context.view.projection * rotationOnlyView;
 
-        m_Renderer.draw(*context.skybox, skyboxViewProjection);
+        m_Renderer.draw(*context.skybox, skyboxViewProjection, context.view.skyboxPreviewLod);
 
         ++context.stats.drawCalls;
         ++context.stats.shaderBinds;
@@ -163,9 +175,10 @@ namespace mage {
 
     bool TransparentPass::execute(PassContext& context) {
         if (!context.transparentQueue.empty()) {
-            context.queues.execute(context.transparentQueue, QueueKind::Transparent, context.state, context.stats);
+            bindEnvironment(context);
+            context.queues.execute(context.transparentQueue, QueueKind::Transparent,
+                context.state, context.stats);
         }
-
         return true;
     }
 

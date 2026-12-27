@@ -34,6 +34,9 @@ layout(std140) uniform LightData {
 uniform sampler2D uMetallicRoughnessMap;
 uniform sampler2D uOcclusionMap;
 uniform sampler2D uShadowMap;
+uniform samplerCube uIrradianceMap;
+uniform samplerCube uPrefilterMap;
+uniform sampler2D uBrdfLut;
 
 in vec3 surfacePosition;
 uniform mat3 uNormalMatrix;
@@ -60,20 +63,39 @@ vec3 unitVector(vec3 value) {
     return value * inversesqrt(squaredMagnitude);
 }
 
-vec3 surfaceResponse(vec3 towardSource, vec3 normal, vec3 observer, vec3 baseColor, vec2 gloss) {
-    float facing = clamp(dot(normal, towardSource), 0.0, 1.0);
+const float PI = 3.14159265359;
 
-    if (facing <= 0.0) { 
-        return vec3(0.0); 
-    }
+float distributionGGX(float nh, float roughness) {
+    float a = roughness * roughness;
+    float a2 = a * a;
+    float d = (1.0 - nh * nh) + nh * nh * a2;
+    return a2 / (PI * d * d);
+}
 
-    vec3 reflected = 2.0 * facing * normal - towardSource;
+float geometryDirect(float nx, float roughness) {
+    float r = roughness + 1.0;
+    float k = r * r / 8.0;
+    return nx / (nx * (1.0 - k) + k);
+}
 
-    float alignment = clamp(dot(reflected, observer), 0.0, 1.0);
+vec3 fresnelSchlick(float vh, vec3 f0) {
+    return f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
+}
 
-    float highlight = gloss.x * pow(alignment, gloss.y);
+vec3 surfaceResponse(vec3 L, vec3 N, vec3 V, vec3 baseColor, vec2 mr) {
+    float nl = clamp(dot(N, L), 0.0, 1.0);
+    float nv = clamp(dot(N, V), 0.0, 1.0);
+    if (nl <= 0.0 || nv <= 0.0) return vec3(0.0);
 
-    return baseColor * facing + vec3(highlight);
+    vec3 H = unitVector(V + L);
+    float nh = clamp(dot(N, H), 0.0, 1.0);
+    float vh = clamp(dot(V, H), 0.0, 1.0);
+    vec3 F = fresnelSchlick(vh, mix(vec3(0.04), baseColor, mr.x));
+    float D = distributionGGX(nh, mr.y);
+    float G = geometryDirect(nv, mr.y) * geometryDirect(nl, mr.y);
+    vec3 specular = D * G * F / max(4.0 * nv * nl, 1e-6);
+    vec3 diffuse = (1.0 - F) * (1.0 - mr.x) * baseColor / PI;
+    return (diffuse + specular) * nl;
 }
 
 float shadowVisibility(vec3 position, vec3 normal, vec3 towardLight) {
@@ -110,7 +132,7 @@ float shadowVisibility(vec3 position, vec3 normal, vec3 towardLight) {
     return visibility / 9.0;
 }
 
-vec3 evaluateLight(LightRecord source, vec3 point, vec3 normal, vec3 observer, vec3 baseColor, vec2 gloss) {
+vec3 evaluateLight(LightRecord source, vec3 point, vec3 normal, vec3 observer, vec3 baseColor, vec2 mr) {
     int kind = source.typeAndReserved.x;
 
     vec3 towardSource;
@@ -150,7 +172,7 @@ vec3 evaluateLight(LightRecord source, vec3 point, vec3 normal, vec3 observer, v
         return vec3(0.0);
     }
 
-    return source.radiance.rgb * weight * surfaceResponse(towardSource, normal, observer, baseColor, gloss);
+    return source.radiance.rgb * weight * surfaceResponse(towardSource, normal, observer, baseColor, mr);
 }
 
 vec3 shadingNormal() {
@@ -186,15 +208,38 @@ void main() {
 
     vec3 observer = unitVector(frame.eyeAndTime.xyz - surfacePosition);
 
-    // glTF packs roughness in G and metallic in B. Keep Phong until Step 11.
-    vec2 gloss = material.surface.xy;
-    if (material.surface.z >= 0.0) {
-        vec2 mr = texture(uMetallicRoughnessMap, surfaceUV).bg * material.surface.zw;
-        float r2 = mr.y * mr.y;
-        gloss = vec2(0.04 + 0.50 * mr.x, clamp(2.0 / max(r2 * r2, 0.0001) - 2.0, 1.0, 2048.0));
-    }
+    // Linear glTF data in metallic, roughness order.
+    vec2 mr = texture(uMetallicRoughnessMap, surfaceUV).bg * material.surface.xy;
+
+    mr = clamp(mr, vec2(0.0, 0.05), vec2(1.0));
+
     float ao = mix(1.0, texture(uOcclusionMap, surfaceUV).r, material.emissive.w);
-    vec3 appearance = baseColor * lighting.ambient.rgb * ao
+    
+    vec3 indirect = vec3(0.0);
+    if (lighting.ambient.w < 0.0) {
+        indirect = (1.0 - mr.x) * baseColor * lighting.ambient.rgb;
+    }
+
+    if (dot(normal, normal) > 0.0 && dot(observer, observer) > 0.0) {
+        float nv = clamp(dot(normal, observer), 0.0, 1.0);
+        vec3 f0 = mix(vec3(0.04), baseColor, mr.x);
+        if (lighting.ambient.w > 0.0) {
+            vec3 F = f0 + (max(vec3(1.0 - mr.y), f0) - f0)
+                          * pow(1.0 - nv, 5.0);
+            vec3 kD = (1.0 - F) * (1.0 - mr.x);
+            vec3 irradiance = textureLod(uIrradianceMap, normal, 0.0).rgb;
+            indirect += kD * baseColor * irradiance * lighting.ambient.w;
+        }
+
+        if (lighting.countAndReserved.z != 0) {
+            vec3 R = reflect(-observer, normal);
+            vec3 radiance = textureLod(uPrefilterMap, R, mr.y * 4.0).rgb;
+            vec2 ab = textureLod(uBrdfLut, vec2(nv, mr.y), 0.0).rg;
+            indirect += radiance * (f0 * ab.x + ab.y);
+        }
+    }
+
+    vec3 appearance = indirect * ao
         + material.emissive.rgb * texture(uEmissiveMap, surfaceUV).rgb;
 
     int count = clamp(lighting.countAndReserved.x, 0, MaxLights);
@@ -203,7 +248,7 @@ void main() {
     for (int i = 0; i < count; ++i) {
         LightRecord source = lighting.lights[i];
 
-        vec3 contribution = evaluateLight(source, surfacePosition, normal, observer, baseColor, gloss);
+        vec3 contribution = evaluateLight(source, surfacePosition, normal, observer, baseColor, mr);
 
         if (i == shadowLightIndex && source.typeAndReserved.x == DirectionalKind) {
             contribution *= shadowVisibility(surfacePosition, normal, -source.rayDirection.xyz);

@@ -1,26 +1,62 @@
-# MAGE v0.10.0 - Models, Normal Maps and Alpha Cutouts
+# MAGE v0.11.0 - Physically Based Rendering and Image-Based Lighting
 
-A lightweight, experimental OpenGL renderer written in modern C++. [Repository](https://github.com/m3thm/mage)
+A lightweight, experimental OpenGL renderer written in C++17. [Repository](https://github.com/m3thm/mage)
 
-## Features
+## What's New
 
-- **Rendering:** submission-based forward renderer with fixed render passes, sorted draw queues, frustum culling and cached OpenGL state.
-- **HDR and colour:** linear RGBA16F rendering with exposure, Reinhard tone mapping, sRGB-correct input and output, and 4x MSAA in the sandbox.
-- **Lighting:** Phong shading with directional, point and spot lights, plus a camera-mounted flashlight.
-- **Shadows:** 2048x2048 directional shadow map with 3x3 PCF filtering.
-- **Models:** static glTF 2.0 `.gltf` and `.glb` with node transforms, PNG and JPEG textures and sampler settings. Missing tangents for normal maps are generated with MikkTSpace.
-- **Materials:** opaque, alpha-cutout and alpha-blended materials, optionally double-sided, with base-colour, normal, metallic-roughness, occlusion and emissive textures, plus unlit rendering.
-- **Environment and transparency:** cubemap skybox, generated procedurally by the sandbox, and back-to-front sorted alpha blending.
-- **Resources:** renderer-owned GPU resources with typed generational handles and automatic cleanup.
-- **Tools:** Dear ImGui diagnostics panel, debug lines and bounding-box visualization.
+- Metallic-roughness Cook-Torrance PBR (GGX, Smith, Schlick Fresnel).
+- HDR panorama loading and cubemap capture.
+- Diffuse irradiance, GGX prefiltering and a BRDF lookup table for IBL.
+- A 25-sphere material lab with separate direct and indirect lighting controls.
+- Previews for the sky, irradiance map and prefiltered mip levels.
+
+## Renderer Features
+
+- **Rendering:** forward renderer with fixed passes, sorted draw queues, frustum culling and state caching.
+- **HDR and colour:** linear HDR, sRGB-correct input/output, exposure, Reinhard tone mapping and 4x MSAA in the sandbox.
+- **Lighting:** directional, point and spot lights, plus diffuse and specular IBL. The material lab uses a directional light and camera flashlight.
+- **Shadows:** directional shadow maps with 3x3 PCF.
+- **Models:** static glTF 2.0 (.gltf/.glb) with node transforms, texture samplers and MikkTSpace tangents.
+- **Materials:** opaque, cutout, blended, double-sided and unlit, with base-colour, normal, metallic-roughness, occlusion and emissive textures.
+- **Resources:** renderer-owned GPU resources with generational handles and automatic cleanup.
+- **Tools:** Dear ImGui diagnostics, environment previews and debug drawing.
 
 ## Getting Started
 
-You need a 64-bit desktop system with an OpenGL-capable GPU and driver. Extract the whole archive, keeping the executable, `shaders` and `assets` together.
+Requires a 64-bit desktop system with a compatible OpenGL GPU and driver. Extract the whole archive and keep the executable, shaders folder and license files together.
 
-- **Windows:** run `sandbox.exe`. If runtime libraries are missing, install the [Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe).
-- **macOS (ARM64 / x86-64):** run `./sandbox` in a terminal. The binaries are unsigned. Mage uses an OpenGL 4.1 Core context, and OpenGL is deprecated on macOS.
-- **Linux (targets Ubuntu 24.04):** run `./sandbox` in a terminal. System graphics and windowing libraries are required.
+- **Windows:** run sandbox.exe. If runtime libraries are missing, install the [Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe).
+- **macOS (ARM64 / x86-64):** run ./sandbox in a terminal. Binaries are unsigned. Uses OpenGL 4.1 Core (OpenGL is deprecated on macOS).
+- **Linux (targets Ubuntu 24.04):** run ./sandbox in a terminal. System graphics and windowing libraries are required.
+
+Startup preprocessing may take several seconds.
+
+## Material Lab
+
+25 spheres share a base colour. Roughness varies by column (0.05 to 1.0) and metallic by row (0.0 to 1.0).
+
+- Smooth surfaces show sharp highlights and reflections; rough surfaces spread them.
+- Dielectrics receive diffuse and specular lighting.
+- Metals rely on specular reflections for environment lighting.
+
+To inspect IBL alone, press F3 and disable Directional light and Flashlight. Diffuse and Specular IBL toggle independently.
+
+### Optional HDR environment
+
+A procedural sky is used if no HDR file is present. For your own, place a 2:1 Radiance HDR panorama (up to 8192 × 4096) next to the executable:
+
+```text
+sandbox.exe      (sandbox on Linux/macOS)
+shaders/
+assets/
+    environments/
+        workshop.hdr
+README.md
+LICENSE.md
+THIRD_PARTY_NOTICES.md
+```
+
+Restart after adding or replacing it.
 
 ## Controls
 
@@ -34,36 +70,14 @@ You need a 64-bit desktop system with an OpenGL-capable GPU and driver. Extract 
 | F3 | Toggle UI / camera mode |
 | Esc | Exit |
 
-Press F3 to release the cursor and use the Diagnostics panel, then F3 again to return. Movement and the L, F1 and F2 shortcuts work only in camera mode.
+F3 releases the cursor for the Diagnostics panel. Movement, L, F1 and F2 work only in camera mode.
 
-## Diagnostics
-
-- **Frame:** averaged frame interval and FPS. This is wall-clock time, not GPU time.
-- **Renderer:** object, draw call, binding and state-change counts for the last frame. The ImGui overlay is not counted.
-- **Lights and shadows:** toggle each light and shadow casting, and adjust depth and normal bias.
-- **Presentation:** adjust exposure from 0.10 to 4.00.
-- **Debug:** show the demo debug lines and object bounding boxes.
-
-Debug lines and the overlay are drawn after presentation, so exposure, tone mapping and MSAA do not affect them.
-
-## Limitations
-
-- **Models:** static triangle meshes only. Files that use skinning, morph targets, meshopt compression or any required extension are rejected.
-- **Ignored content:** animations, cameras, lights and optional extensions in a model are not applied. Animated models load in their static node pose.
-- **Textures:** PNG or JPEG using the first UV set. External images must be inside the model's directory.
-- **Shading:** metallic and roughness are approximated with Phong shading.
-- **Cutouts:** small holes can disappear at a distance.
-- **Shadows:** one directional light, in a fixed volume around the world origin. Transparent objects do not cast shadows.
-- **Transparency:** sorted per object, so large overlapping surfaces can change order abruptly and intersecting surfaces are not sorted correctly.
-- **Lights:** at most eight per frame.
-
-Passing automated builds and CPU tests does not guarantee runtime compatibility with every GPU, driver or operating system.
+Passing automated builds and CPU tests doesn't guarantee compatibility with every GPU, driver or OS.
 
 ## Troubleshooting
 
-If Mage fails to launch, check that the archive is fully extracted, the build matches your OS and architecture, and your graphics drivers work. Run it from a terminal to see error messages.
+If Mage won't launch, check that the archive is fully extracted, the build matches your OS and architecture, and graphics drivers work. Run from a terminal to see errors. If HDR loading fails, check the format and aspect ratio, or move the file out to use the procedural sky.
 
 ## License
 
-Mage's original contributions are licensed under the MIT License.
-See LICENSE.md and THIRD_PARTY_NOTICES.md included with this release for applicable license terms and notices.
+Mage's original contributions are MIT licensed. See the included LICENSE.md and THIRD_PARTY_NOTICES.md for applicable terms and notices.

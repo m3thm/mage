@@ -10,6 +10,7 @@ namespace mage {
     struct RendererStats;
 
     class GpuCubemap;
+    class GpuTexture;
 
     namespace gfx {
         class Framebuffer;
@@ -27,6 +28,9 @@ namespace mage {
         RendererStats& stats;
         QueueExecutor& queues;
         const GpuCubemap* skybox;
+        const GpuCubemap* irradiance;
+        const GpuCubemap* prefiltered;
+        const GpuTexture& brdfLut;
         bool wireframe;
         bool shadowsEnabled;
     };

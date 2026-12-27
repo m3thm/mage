@@ -5,6 +5,7 @@
 #include <mage/core/Frustum.h>
 #include <mage/core/Color.h>
 #include <mage/core/MaskMips.h>
+#include <mage/gfx/EnvironmentBaker.h>
 
 #include "RenderPass.h"
 #include "RenderPasses.h"
@@ -68,15 +69,10 @@ namespace mage {
         mage::MaterialData packMaterial(const mage::MaterialParams& params) {
             return {
                 packVector(params.baseColor),
-                // Emissive alpha is unused. Keep the existing 48-byte std140 block.
-                { params.emissive.r, params.emissive.g, params.emissive.b, params.occlusionStrength },
-
-                {
-                    params.specularStrength,
-                    params.shininess,
-                    params.metallicRoughness.x,
-                    params.metallicRoughness.y
-                }
+                { params.emissive.r, params.emissive.g, params.emissive.b,
+                  params.occlusionStrength },
+                { params.metallic, params.roughness, params.alphaCutoff,
+                  params.normalScale }
             };
         }
 
@@ -333,6 +329,14 @@ void main() {
                 return false;
             }
 
+            m_BrdfLut = gfx::EnvironmentBaker::integrateBrdf(m_GlState);
+            if (!m_BrdfLut.isValid()) {
+                Log::error("Failed to create the BRDF integration LUT");
+                shutdown();
+                return false;
+            }
+            Log::info("BRDF LUT ready: 512 x 512 RG16F");
+
             if (!m_FrameUniforms.allocate(sizeof(FrameData), UniformUsage::Dynamic)) {
                 Log::error("Failed to allocate frame UBO");
 
@@ -442,6 +446,7 @@ void main() {
 
         m_ShaderFamilies.clear();
         m_Shaders.clear();
+        m_BrdfLut = GpuTexture{};
         m_Cubemaps.clear();
         m_Textures.clear();
         m_Meshes.clear();
@@ -502,6 +507,49 @@ void main() {
         return m_Cubemaps.add(std::move(resource));
     }
 
+    CubemapHandle Renderer::createHdrCubemap(const HdrImageData& image, int faceSize) {
+        if (!m_Initialized || m_FrameActive) {
+            Log::error("Create HDR cubemaps between frames after renderer initialization");
+            return {};
+        }
+
+        auto resource = gfx::EnvironmentBaker::capture(image, faceSize, m_GlState);
+        if (!resource.isValid()) return {};
+        return m_Cubemaps.add(std::move(resource));
+    }
+
+    CubemapHandle Renderer::createIrradianceCubemap(CubemapHandle source) {
+        if (!m_Initialized || m_FrameActive) {
+            Log::error("Bake irradiance between frames after renderer initialization");
+            return {};
+        }
+        const auto* input = m_Cubemaps.get(source);
+        if (!input) {
+            Log::error("Invalid source cubemap for diffuse IBL");
+            return {};
+        }
+        auto result = gfx::EnvironmentBaker::irradiance(*input, m_GlState);
+        if (!result.isValid()) return {};
+        return m_Cubemaps.add(std::move(result));
+    }
+
+    CubemapHandle Renderer::createPrefilteredCubemap(CubemapHandle source) {
+        if (!m_Initialized || m_FrameActive) {
+            Log::error("Bake specular IBL between frames after renderer initialization");
+            return {};
+        }
+
+        const auto* input = m_Cubemaps.get(source);
+        if (!input) {
+            Log::error("Invalid source cubemap for specular IBL");
+            return {};
+        }
+
+        auto result = gfx::EnvironmentBaker::prefilter(*input, m_GlState);
+        if (!result.isValid()) return {};
+        return m_Cubemaps.add(std::move(result));
+    }
+
     ShaderHandle Renderer::createShader(const std::filesystem::path& vertexFile, const std::filesystem::path& fragmentFile) {
         if (!m_Initialized || m_FrameActive) {
             Log::error("Cannot create resources while a frame is active or the renderer is uninitialized");
@@ -557,6 +605,9 @@ void main() {
             resource.write("uMetallicRoughnessMap", static_cast<int>(slotIndex(TextureSlot::MetallicRoughness)));
             resource.write("uOcclusionMap", static_cast<int>(slotIndex(TextureSlot::Occlusion)));
             resource.write("uShadowMap", static_cast<int>(ShadowMapTextureUnit));
+            resource.write("uIrradianceMap", static_cast<int>(IrradianceTextureUnit));
+            resource.write("uPrefilterMap", static_cast<int>(PrefilterTextureUnit));
+            resource.write("uBrdfLut", static_cast<int>(BrdfLutTextureUnit));
         }
 
         ShaderProgram::deactivate();
@@ -697,15 +748,11 @@ void main() {
             !std::isfinite(desc.params.normalScale) ||
             !std::isfinite(desc.params.occlusionStrength) ||
             desc.params.occlusionStrength < 0.0f || desc.params.occlusionStrength > 1.0f ||
-            !std::isfinite(desc.params.metallicRoughness.x) ||
-            !std::isfinite(desc.params.metallicRoughness.y) ||
-            !std::isfinite(desc.params.specularStrength) ||
-            desc.params.specularStrength < 0.0f ||
-            !std::isfinite(desc.params.shininess) ||
-            desc.params.shininess <= 0.0f) {
-
+            !std::isfinite(desc.params.metallic) ||
+            desc.params.metallic < 0.0f || desc.params.metallic > 1.0f ||
+            !std::isfinite(desc.params.roughness) ||
+            desc.params.roughness < 0.0f || desc.params.roughness > 1.0f) {
             Log::error("Invalid material parameters");
-
             return {};
         }
 
@@ -1445,7 +1492,22 @@ void main() {
             return false;
         }
 
+        if (view.prefiltered.valid() && !isAlive(view.prefiltered)) {
+            Log::error("RenderView references a stale prefiltered cubemap");
+            return false;
+        }
+
         m_View = view;
+
+        if (!std::isfinite(view.diffuseIblStrength) || view.diffuseIblStrength < 0.0f) {
+            Log::error("Diffuse IBL strength must be finite and non-negative");
+            return false;
+        }
+        if (view.irradiance.valid() && !isAlive(view.irradiance)) {
+            Log::error("RenderView references a stale irradiance cubemap");
+            return false;
+        }
+
         m_Stats = {};
         m_GlState.resetFrameStats();
         m_Items.clear();
@@ -1637,12 +1699,18 @@ void main() {
         }
 
         const FrameData frame = packFrame(m_View);
-        const LightData lighting = packLights(
+        
+        const GpuCubemap* irradiance = m_Cubemaps.get(m_View.irradiance);
+        LightData lighting = packLights(
             m_Lights,
             m_ShadowLightIndex,
             m_ShadowViewProjection,
             m_ShadowSettings
         );
+        lighting.ambient[3] = irradiance ? m_View.diffuseIblStrength : -1.0f;
+
+        const GpuCubemap* prefiltered = m_Cubemaps.get(m_View.prefiltered);
+        lighting.countAndReserved[2] = prefiltered ? 1 : 0;
 
         if (!m_FrameUniforms.upload(&frame, sizeof(frame)) || !m_LightUniforms.upload(&lighting, sizeof(lighting))) {
             Log::error("Failed to upload frame uniform data");
@@ -1667,6 +1735,9 @@ void main() {
             m_Stats,
             static_cast<QueueExecutor&>(*this),
             skybox,
+            irradiance,
+            prefiltered,
+            m_BrdfLut,
             m_Wireframe,
             shadowsEnabled
         };

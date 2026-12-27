@@ -120,4 +120,55 @@ namespace mage::MeshBuilder {
 
         return mesh;
     }
+
+    MeshData makeSphere() {
+        constexpr std::uint32_t slices = 64;
+        constexpr std::uint32_t stacks = 32;
+        constexpr std::uint32_t stride = slices + 1;
+        constexpr float pi = 3.14159265358979323846f;
+
+        MeshData mesh;
+        mesh.vertices.reserve(stride * (stacks + 1));
+        mesh.indices.reserve(6u * slices * (stacks - 1));
+
+        for (std::uint32_t y = 0; y <= stacks; ++y) {
+            const float v = static_cast<float>(y) / stacks;
+            const float theta = pi * v;
+            const float ring = (y == 0 || y == stacks) ? 0.0f : std::sin(theta);
+            const float height = std::cos(theta);
+
+            for (std::uint32_t x = 0; x <= slices; ++x) {
+                const float u = static_cast<float>(x) / slices;
+                const float phi = x == slices ? 0.0f : 2.0f * pi * u;
+                const float c = std::cos(phi);
+                const float s = std::sin(phi);
+
+                Vertex vertex{};
+                vertex.position = glm::vec3(ring * c, height, ring * s);
+                vertex.normal = vertex.position;
+                vertex.uv = glm::vec2(u, v);
+                vertex.tangent = glm::vec4(-s, 0.0f, c, 1.0f);
+                mesh.vertices.push_back(vertex);
+            }
+        }
+
+        for (std::uint32_t y = 0; y < stacks; ++y) {
+            for (std::uint32_t x = 0; x < slices; ++x) {
+                const auto a = y * stride + x;
+                const auto b = a + stride;
+                if (y != 0) {
+                    mesh.indices.insert(mesh.indices.end(), { a, a + 1u, b });
+                }
+                if (y + 1u != stacks) {
+                    mesh.indices.insert(mesh.indices.end(), { a + 1u, b + 1u, b });
+                }
+            }
+        }
+
+        mesh.submeshes.push_back({
+            0u, static_cast<std::uint32_t>(mesh.indices.size()), 0u
+            });
+        mesh.recalculateBounds();
+        return mesh;
+    }
 }

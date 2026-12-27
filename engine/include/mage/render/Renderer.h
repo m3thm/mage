@@ -16,6 +16,7 @@
 #include <mage/gfx/DebugLineRenderer.h>
 #include <mage/gfx/GpuCubemap.h>
 #include <mage/core/ModelData.h>
+#include <mage/core/HdrImageData.h>
 
 #include <vector>
 #include <unordered_map>
@@ -68,6 +69,9 @@ namespace mage {
         ModelHandle createModel(const ModelData& data, ShaderHandle shader);
         TextureHandle createTexture(const TextureData& data);
         CubemapHandle createCubemap(const CubemapData& data);
+        CubemapHandle createHdrCubemap(const HdrImageData& image, int faceSize = 512);
+        CubemapHandle createIrradianceCubemap(CubemapHandle source);
+        CubemapHandle createPrefilteredCubemap(CubemapHandle source);
         ShaderHandle createShader(const std::filesystem::path& vertexFile, const std::filesystem::path& fragmentFile);
 
         void destroy(MeshHandle handle) noexcept;
@@ -150,11 +154,14 @@ namespace mage {
         ResourcePool<GpuMesh, MeshTag> m_Meshes;
         ResourcePool<GpuTexture, TextureTag> m_Textures;
         ResourcePool<GpuCubemap, CubemapTag> m_Cubemaps;
+        GpuTexture m_BrdfLut;
+
         struct ShaderFamily {
             ShaderSources sources;
             // Index = HAS_NORMAL_MAP | (ALPHA_TEST << 1). Slot zero is the base program.
             std::array<ShaderHandle, 4> variants{};
         };
+
         ShaderHandle buildShader(const ShaderSources& sources, bool normalMapped, bool alphaTested = false);
         ResourcePool<ShaderProgram, ShaderTag> m_Shaders;
         // Base shader slots own their cached variants until destroy/shutdown.

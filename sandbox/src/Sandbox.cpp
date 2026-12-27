@@ -8,10 +8,7 @@
 #include <mage/core/Transform.h>
 #include <mage/core/Handle.h>
 #include <mage/core/MeshBuilder.h>
-#include <mage/core/ModelData.h>
 #include <mage/core/TextureData.h>
-#include <mage/core/AABB.h>
-#include <mage/assets/GltfLoader.h>
 #include <mage/assets/ImageLoader.h>
 #include <mage/render/Renderer.h>
 #include <mage/render/Camera.h>
@@ -25,53 +22,36 @@
 #include <mage/core/CubemapData.h>
 #include <imgui.h>
 #include <glm/glm.hpp>
-#include <glm/gtc/quaternion.hpp>
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
 #include <exception>
+#include <filesystem>
 
 namespace {
 
-	struct SceneObject {
+	struct LabSphere {
 		mage::Transform transform;
-
-		mage::MeshHandle mesh;
 		mage::MaterialHandle material;
-
-		std::uint32_t flags = 0;
-		bool enabled = true;
-	};
-
-	struct SceneModel {
-		mage::ModelHandle model;
-		mage::Transform transform;
-
-		std::uint32_t flags = mage::RenderFlags::CastsShadow;
-	};
-
-	struct SceneLight {
-		mage::Light light;
-		bool enabled = true;
 	};
 
 	struct Scene {
-		std::vector<SceneObject> objects;
-		std::vector<SceneModel> models;
-		std::vector<SceneLight> lights;
+		mage::MeshHandle sphereMesh;
+		std::vector<LabSphere> spheres;
+		mage::Light directional;
+		bool directionalEnabled = true;
+		bool diffuseIbl = true;
+		bool specularIbl = true;
+		int skyPreview = 0; // 0 = source, 1 = irradiance, 2 = GGX
+		float prefilterMip = 0.0f;
+		float diffuseIblStrength = 1.0f;
 
 		mage::Light flashlight;
 		bool flashlightEnabled = false;
 
-		mage::AABB debugDemoBox;
-		bool showDebugLines = false;
-		bool showObjectBounds = false;
-
 		float exposure = 1.0f;
-
-		mage::ShadowSettings shadowSettings;
 	};
 
 	struct FrameTiming {
@@ -178,80 +158,28 @@ namespace {
 	}
 
 	bool submitScene(const Scene& scene, const mage::RenderView& view, mage::Renderer& renderer) {
-		if (!renderer.setShadowSettings(scene.shadowSettings)) {
-			return false;
-		}
-
 		if (!renderer.beginFrame(view)) {
 			return false;
 		}
 
 		bool allAccepted = true;
-
-		for (const auto& entry : scene.lights) {
-			if (entry.enabled && !renderer.submitLight(entry.light)) {
-				allAccepted = false;
-			}
+		if (scene.directionalEnabled && !renderer.submitLight(scene.directional)) {
+			allAccepted = false;
+		}
+		if (scene.flashlightEnabled && !renderer.submitLight(scene.flashlight)) {
+			allAccepted = false;
 		}
 
-		if (scene.flashlightEnabled) {
-			if (!renderer.submitLight(scene.flashlight)) {
-				allAccepted = false;
-			}
-		}
-
-		for (const auto& object : scene.objects) {
-			if (!object.enabled) {
-				continue;
-			}
-
-			const glm::mat4 world = object.transform.getMatrix();
-			const mage::RenderItem item{ object.mesh, object.material, world, object.flags };
-
+		for (const auto& sphere : scene.spheres) {
+			const mage::RenderItem item{
+				scene.sphereMesh, sphere.material, sphere.transform.getMatrix(), 0u
+			};
 			if (!renderer.submit(item)) {
-				allAccepted = false;
-				continue;
-			}
-
-			if (scene.showObjectBounds) {
-				const auto localBounds = renderer.getMeshBounds(object.mesh);
-
-				if (!localBounds) {
-					allAccepted = false;
-					continue;
-				}
-
-				const mage::AABB worldBounds = localBounds->transformed(world);
-
-				if (!worldBounds.isValid() || !renderer.submitDebugBox(worldBounds, glm::vec3(0.35f, 0.95f, 0.55f))) {
-					allAccepted = false;
-				}
-			}
-		}
-
-		for (const auto& model : scene.models) {
-			if (!renderer.submitModel(model.model, model.transform.getMatrix(), model.flags)) {
-				allAccepted = false;
-			}
-		}
-
-		if (scene.showDebugLines) {
-			const glm::vec3 markerCenter = scene.debugDemoBox.center();
-
-			if (!renderer.submitDebugBox(scene.debugDemoBox, glm::vec3(1.0f, 0.82f, 0.35f))) {
-				allAccepted = false;
-			}
-
-			if (!renderer.submitDebugLine(
-				markerCenter,
-				glm::vec3(markerCenter.x, -1.0f, markerCenter.z),
-				glm::vec3(0.35f, 0.75f, 0.95f))) {
 				allAccepted = false;
 			}
 		}
 
 		const bool completed = renderer.endFrame();
-
 		return allAccepted && completed;
 	}
 
@@ -271,9 +199,7 @@ namespace {
 		const FrameTiming& timing,
 		const mage::RendererStats& stats,
 		bool uiMode,
-		Scene& scene,
-		std::size_t directionalLightIndex,
-		std::size_t pointLightIndex) {
+		Scene& scene) {
 
 		ImGui::SetNextWindowPos(ImVec2(16.0f, 16.0f), ImGuiCond_Once);
 		ImGui::SetNextWindowSize(ImVec2(360.0f, 0.0f), ImGuiCond_Once);
@@ -298,23 +224,30 @@ namespace {
 		ImGui::Text("Binds: shader %zu | material %zu | mesh %zu",
 			stats.shaderBinds, stats.materialBinds, stats.meshBinds);
 
-		ImGui::SeparatorText("Lights");
-		ImGui::Checkbox("Directional light", &scene.lights[directionalLightIndex].enabled);
-		ImGui::Checkbox("Point light", &scene.lights[pointLightIndex].enabled);
-		ImGui::Checkbox("Flashlight", &scene.flashlightEnabled);
+		ImGui::SeparatorText("Material lab");
+		ImGui::TextDisabled("Roughness: 0.05 to 1, left to right");
+		ImGui::TextDisabled("Metallic: 0 to 1, top to bottom");
 
-		ImGui::SeparatorText("Shadows");
-		ImGui::Checkbox(
-			"Directional light casts shadows",
-			&scene.lights[directionalLightIndex].light.castsShadows
-		);
+		ImGui::SeparatorText("Environment");
+		ImGui::Checkbox("Diffuse IBL", &scene.diffuseIbl);
+		ImGui::Checkbox("Specular IBL", &scene.specularIbl);
+		ImGui::SliderFloat("Diffuse strength", &scene.diffuseIblStrength,
+			0.0f, 4.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+
+		const char* const previews[] = { "Original sky", "Diffuse irradiance", "GGX prefilter" };
+		ImGui::Combo("Sky preview", &scene.skyPreview, previews, 3);
+		if (scene.skyPreview == 2) {
+			ImGui::SliderFloat("Prefilter mip", &scene.prefilterMip,
+				0.0f, 4.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+			ImGui::Text("Roughness %.3f", scene.prefilterMip / 4.0f);
+		}
+
+		ImGui::SeparatorText("Lights");
+		ImGui::Checkbox("Directional light", &scene.directionalEnabled);
+		ImGui::Checkbox("Flashlight", &scene.flashlightEnabled);
 
 		ImGui::SeparatorText("Presentation");
 		ImGui::SliderFloat("Exposure", &scene.exposure, 0.1f, 4.0f, "%.2f");
-
-		ImGui::SeparatorText("Debug");
-		ImGui::Checkbox("Debug lines (box + line)", &scene.showDebugLines);
-		ImGui::Checkbox("Object bounds (world-space AABB)", &scene.showObjectBounds);
 
 		ImGui::SeparatorText("Input");
 		ImGui::Text("Mode: %s", uiMode ? "UI (cursor released)" : "Camera (cursor captured)");
@@ -338,174 +271,106 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 	const glm::vec3 sunDirection = glm::normalize(glm::vec3(0.55f, 0.8f, 0.7f));
 
+	const auto root = Paths::executableDirectory();
+	const auto panorama = root / "assets" / "environments" / "workshop.hdr";
+
 	CubemapHandle skybox;
 
-	{
-		const CubemapData skyData = makeProceduralSkyCubemap(skyboxFaceSize, sunDirection);
-
-		if (!skyData.isValid()) {
-			Log::error("Failed to generate procedural sky cubemap");
-			return -1;
+	try {
+		if (std::filesystem::exists(panorama)) {
+			const auto hdr = ImageLoader::loadHDR(panorama);
+			skybox = renderer.createHdrCubemap(hdr, 512);
+			if (!skybox.valid()) {
+				Log::error("HDR capture failed: ", panorama.u8string());
+				return -1;
+			}
+			Log::info("HDR sky ready: ", hdr.width, " x ", hdr.height,
+				" -> six 512 x 512 faces");
 		}
-
-		skybox = renderer.createCubemap(skyData);
+		else {
+			Log::info("No workshop.hdr found. Using procedural sky.");
+			const auto skyData = makeProceduralSkyCubemap(skyboxFaceSize, sunDirection);
+			if (!skyData.isValid()) {
+				Log::error("Failed to generate procedural sky cubemap");
+				return -1;
+			}
+			skybox = renderer.createCubemap(skyData);
+		}
+	}
+	catch (const std::exception& error) {
+		Log::error("Skybox initialization failed: ", error.what());
+		return -1;
 	}
 
 	if (!skybox.valid() || !renderer.setSkybox(skybox)) {
-		Log::error("Failed to create skybox");
+		Log::error("Failed to set skybox");
 		return -1;
 	}
 
-	const auto root = Paths::executableDirectory();
+	const auto irradiance = renderer.createIrradianceCubemap(skybox);
+	if (!irradiance.valid()) {
+		Log::error("Diffuse IBL bake failed");
+		return -1;
+	}
+	Log::info("Diffuse IBL ready: six 32 x 32 faces");
+
+	const auto prefiltered = renderer.createPrefilteredCubemap(skybox);
+	if (!prefiltered.valid()) {
+		Log::error("Specular environment prefilter failed");
+		return -1;
+	}
+	Log::info("GGX prefilter ready: five levels, 128 to 8 pixels per face");
 
 	const auto shaderDir = root / "shaders";
 
-	const auto textureDir = root / "assets" / "textures";
+	const auto shader = renderer.createShader(shaderDir / "pbr.vert", shaderDir / "pbr.frag");
 
-	const auto shader = renderer.createShader(shaderDir / "phong.vert", shaderDir / "phong.frag");
-
-	const auto mesh = renderer.createMesh(MeshBuilder::makeCube());
-
-	if (!shader.valid() || !mesh.valid()) {
+	if (!shader.valid()) {
+		Log::error("Failed to create PBR shader");
 		return -1;
 	}
 
-	ModelHandle crystalModel;
-	ModelHandle latticeModel;
-
-	try {
-		const ModelData crystalData = GltfLoader::load(
-			root / "assets" / "models" / "crystal_cluster.gltf"
-		);
-
-		crystalModel = renderer.createModel(crystalData, shader);
-		latticeModel = renderer.createModel(GltfLoader::load(
-			root / "assets" / "models" / "sun_lattice.gltf"), shader);
-	}
-	catch (const std::exception& error) {
-		Log::error("Failed to load a demonstration model: ", error.what());
-		return -1;
-	}
-
-	if (!crystalModel.valid() || !latticeModel.valid()) {
-		Log::error("Failed to create a demonstration model");
-		return -1;
-	}
-
-	TextureHandle crateTexture;
-
-	{
-		const TextureData pixels = ImageLoader::loadRGBA8(textureDir / "Wood_Crate_001_basecolor.jpg", TextureEncoding::SRGB, ImageLoader::RowOrder::BottomFirst);
-
-		if (!pixels.isValid()) {
-			Log::error("Failed to load crate image");
-			return -1;
-		}
-
-		crateTexture = renderer.createTexture(pixels);
-	}
-
-	if (!crateTexture.valid()) {
-		Log::error("Failed to create crate texture");
-		return -1;
-	}
-
-	MaterialDesc crate;
-
-	crate.shader = shader;
-
-	crate.textures[slotIndex(TextureSlot::BaseColor)] = crateTexture;
-
-	crate.params.baseColor = glm::vec4(1.0f);
-	crate.params.specularStrength = 0.10f;
-	crate.params.shininess = 12.0f;
-
-	const auto crateMaterial = renderer.createMaterial(crate);
-
-	if (!crateMaterial.valid()) {
-		return -1;
-	}
-
-	MaterialDesc ground;
-
-	ground.shader = shader;
-
-	ground.params.baseColor = color::srgbToLinear(glm::vec4(0.24f, 0.28f, 0.33f, 1.0f));
-
-	ground.params.specularStrength = 0.04f;
-	ground.params.shininess = 12.0f;
-
-	const auto groundMaterial = renderer.createMaterial(ground);
-
-	if (!groundMaterial.valid()) {
-		return -1;
-	}
-
-	// Add the scene and application loop below.
 	Scene scene;
 
-	SceneObject floorObject;
+	scene.sphereMesh = renderer.createMesh(MeshBuilder::makeSphere());
+	if (!scene.sphereMesh.valid()) {
+		Log::error("Failed to create the material lab sphere");
+		return -1;
+	}
 
-	floorObject.mesh = mesh;
-	floorObject.material = groundMaterial;
+	constexpr float roughnessValues[] = { 0.05f, 0.25f, 0.5f, 0.75f, 1.0f };
+	constexpr float spacing = 1.05f;
+	scene.spheres.reserve(25);
 
-	floorObject.transform.setPosition(glm::vec3(0.0f, -1.2f, -1.6f));
-	floorObject.transform.setScale(glm::vec3(7.5f, 0.4f, 7.0f));
+	for (int row = 0; row < 5; ++row) {
+		for (int column = 0; column < 5; ++column) {
+			MaterialDesc desc{};
+			desc.shader = shader;
+			desc.params.baseColor = color::srgbToLinear(
+				glm::vec4(0.86f, 0.40f, 0.18f, 1.0f));
+			desc.params.metallic = static_cast<float>(row) * 0.25f;
+			desc.params.roughness = roughnessValues[column];
 
-	scene.objects.push_back(floorObject);
+			LabSphere sphere{};
+			sphere.material = renderer.createMaterial(desc);
+			if (!sphere.material.valid()) {
+				Log::error("Failed to create sphere material at ", row, ", ", column);
+				return -1;
+			}
 
-	SceneObject crateObject;
+			const float x = (static_cast<float>(column) - 2.0f) * spacing;
+			const float y = 0.8f + (2.0f - static_cast<float>(row)) * spacing;
+			sphere.transform.setPosition(glm::vec3(x, y, -1.6f));
+			sphere.transform.setScale(glm::vec3(0.44f));
+			scene.spheres.push_back(sphere);
+		}
+	}
 
-	crateObject.mesh = mesh;
-	crateObject.material = crateMaterial;
-
-	crateObject.transform.setPosition(glm::vec3(-1.0f, -0.45f, -1.75f));
-	crateObject.transform.setScale(glm::vec3(1.1f));
-	crateObject.flags = mage::RenderFlags::CastsShadow;
-
-	scene.objects.push_back(crateObject);
-
-	SceneModel crystalObject;
-
-	crystalObject.model = crystalModel;
-	crystalObject.transform.setPosition(glm::vec3(1.0f, -1.0f, -1.75f));
-	crystalObject.transform.setRotation(glm::angleAxis(glm::radians(-18.0f), glm::vec3(0.0f, 1.0f, 0.0f)));
-	crystalObject.transform.setScale(glm::vec3(0.95f));
-	crystalObject.flags = mage::RenderFlags::CastsShadow;
-
-	scene.models.push_back(crystalObject);
-
-	SceneModel lattice;
-	lattice.model = latticeModel;
-	lattice.transform.setPosition(glm::vec3(0.0f, -1.0f, -2.45f));
-	lattice.transform.setScale(glm::vec3(1.32f, 1.65f, 1.0f));
-	lattice.flags = mage::RenderFlags::CastsShadow;
-	scene.models.push_back(lattice);
-
-	mage::Light keyLight;
-
-	keyLight.type = mage::LightType::Directional;
-	keyLight.rayDirection = -sunDirection;
-	keyLight.tint = color::srgbToLinear(glm::vec3(1.0f, 0.94f, 0.82f));
-	keyLight.strength = 0.32f;
-	keyLight.castsShadows = true;
-
-	mage::Light accentLight;
-
-	accentLight.type = mage::LightType::Point;
-	accentLight.position = glm::vec3(1.6f, 1.85f, 0.6f);
-	accentLight.tint = color::srgbToLinear(glm::vec3(1.0f, 0.78f, 0.48f));
-	accentLight.strength = 1.8f;
-	accentLight.falloffDistance = 4.0f;
-
-	const std::size_t directionalLightIndex = scene.lights.size();
-	scene.lights.push_back(SceneLight{ keyLight, true });
-
-	const std::size_t pointLightIndex = scene.lights.size();
-	scene.lights.push_back(SceneLight{ accentLight, true });
-
-	scene.debugDemoBox.expand(accentLight.position - glm::vec3(0.25f));
-	scene.debugDemoBox.expand(accentLight.position + glm::vec3(0.25f));
+	scene.directional.type = mage::LightType::Directional;
+	scene.directional.rayDirection = -sunDirection;
+	scene.directional.tint = color::srgbToLinear(glm::vec3(1.0f, 0.94f, 0.82f));
+	scene.directional.strength = 1.0f;
+	scene.directional.castsShadows = false;
 
 	scene.flashlight.type = LightType::Spot;
 
@@ -589,7 +454,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 					controller.update(camera, input, deltaTime);
 				}
 
-				drawDiagnosticsPanel(frameTiming, previousStats, uiMode, scene, directionalLightIndex, pointLightIndex);
+				drawDiagnosticsPanel(frameTiming, previousStats, uiMode, scene);
 		},
 
 		[&](FramebufferSize size) {
@@ -608,6 +473,26 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 			view.timeSeconds = elapsedTime;
 			view.exposure = scene.exposure;
+
+			view.irradiance = irradiance;
+			view.prefiltered = scene.specularIbl ? prefiltered : CubemapHandle{};
+			view.diffuseIblStrength = scene.diffuseIbl ? scene.diffuseIblStrength : 0.0f;
+
+			CubemapHandle visibleSky = skybox;
+			view.skyboxPreviewLod = -1.0f;
+			if (scene.skyPreview == 1) {
+				visibleSky = irradiance;
+			}
+			else if (scene.skyPreview == 2) {
+				visibleSky = prefiltered;
+				view.skyboxPreviewLod = scene.prefilterMip;
+			}
+
+			if (!renderer.setSkybox(visibleSky)) {
+				Log::error("Failed to select environment preview");
+				app.getWindow().requestClose();
+				return;
+			}
 
 			if (scene.flashlightEnabled) {
 				scene.flashlight.position = camera.getPosition();

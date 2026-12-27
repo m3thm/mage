@@ -17,7 +17,10 @@ add_custom_target(sandbox_assets
 
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/shaders" "${sandbox_runtime_dir}/shaders"
 
-    COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/assets" "${sandbox_runtime_dir}/assets"
+    COMMAND ${CMAKE_COMMAND}
+        "-DSOURCE_HDR=${PROJECT_SOURCE_DIR}/assets/environments/workshop.hdr"
+        "-DOUTPUT_DIR=${sandbox_runtime_dir}/assets/environments"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/CopyLabEnvironment.cmake"
 
     COMMENT "Copying Mage runtime assets"
 

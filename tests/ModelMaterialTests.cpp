@@ -25,6 +25,10 @@ int main() {
         return near(a.x, b.x) && near(a.y, b.y) && near(a.z, b.z) && near(a.w, b.w);
         };
 
+    const MaterialParams defaults{};
+    expect(near(defaults.metallic, 0.0f) && near(defaults.roughness, 0.5f),
+        "Manual materials default to moderately rough dielectrics");
+
     const ShaderHandle shader{ 5u, 2u };
 
     {
@@ -38,8 +42,8 @@ int main() {
             expect(desc->state.cull == CullMode::Back, "Default material is single-sided");
             expect(nearVec4(desc->params.baseColor, glm::vec4(1.0f)), "Default base color preserved");
             expect(nearVec4(desc->params.emissive, glm::vec4(0.0f)), "Default emissive is zero");
-            expect(near(desc->params.specularStrength, 0.54f), "Default metallic maps to specular");
-            expect(near(desc->params.shininess, 1.0f), "Default roughness clamps to minimum shininess");
+            expect(near(desc->params.metallic, 1.0f), "Expected metallic 1");
+            expect(near(desc->params.roughness, 1.0f), "Expected roughness 1");
         }
     }
 
@@ -60,8 +64,8 @@ int main() {
             expect(desc->state.blend == BlendMode::Opaque, "Opaque material stays opaque");
             expect(nearVec4(desc->params.baseColor, material.baseColorFactor), "Base color factor copied");
             expect(nearVec4(desc->params.emissive, glm::vec4(0.5f, 0.25f, 0.125f, 0.0f)), "Emissive factor copied");
-            expect(near(desc->params.specularStrength, 0.04f), "Non-metal specular mapping");
-            expect(near(desc->params.shininess, 30.0f), "Mid roughness shininess mapping");
+            expect(near(desc->params.metallic, 0.0f), "Expected metallic 0");
+            expect(near(desc->params.roughness, 0.5f), "Expected roughness 0.5");
         }
     }
 
@@ -80,8 +84,8 @@ int main() {
             expect(desc->state.blend == BlendMode::AlphaBlend, "Blend material uses alpha blending");
             expect(desc->state.cull == CullMode::Back, "Default culling preserved for blend");
             expect(near(desc->params.baseColor.w, 0.35f), "Blend factor alpha preserved");
-            expect(near(desc->params.specularStrength, 0.54f), "Full metal specular mapping");
-            expect(near(desc->params.shininess, 2048.0f), "Zero roughness clamps to maximum shininess");
+            expect(near(desc->params.metallic, 1.0f), "Expected metallic 1");
+            expect(near(desc->params.roughness, 0.0f), "Expected roughness 0");
         }
     }
 
@@ -95,8 +99,8 @@ int main() {
         expect(desc.has_value(), "Out-of-range factors remain valid and clamp");
 
         if (desc) {
-            expect(near(desc->params.specularStrength, 0.54f), "Metallic factor clamps to 1");
-            expect(near(desc->params.shininess, 2048.0f), "Negative roughness clamps to 0");
+            expect(near(desc->params.metallic, 1.0f), "Expected metallic 1");
+            expect(near(desc->params.roughness, 0.0f), "Expected roughness 0");
         }
     }
 
@@ -192,8 +196,8 @@ int main() {
         mapped.occlusionStrength = 0.4f;
         mapped.metallicRoughnessTexture = ModelTextureRef{};
         const auto desc = makeModelMaterialDesc(mapped, shader);
-        expect(desc && near(desc->params.metallicRoughness.x, 0.65f) &&
-            near(desc->params.metallicRoughness.y, 0.25f),
+        expect(desc && near(desc->params.metallic, 0.65f) &&
+            near(desc->params.roughness, 0.25f),
             "Mapped material preserves the authored linear factors");
         expect(desc && near(desc->params.normalScale, 0.35f), "Normal scale reaches the shader parameters");
         expect(desc && near(desc->params.occlusionStrength, 0.4f),
@@ -201,8 +205,9 @@ int main() {
 
         mapped.metallicRoughnessTexture.reset();
         const auto plain = makeModelMaterialDesc(mapped, shader);
-        expect(plain && plain->params.metallicRoughness.x < 0.0f,
-            "Unmapped materials retain constant Phong parameters");
+        expect(plain && near(plain->params.metallic, 0.65f) &&
+            near(plain->params.roughness, 0.25f),
+            "Unmapped material preserves both factors");
 
         for (float strength : { -0.01f, 1.01f, std::numeric_limits<float>::quiet_NaN() }) {
             mapped.occlusionStrength = strength;
@@ -222,7 +227,7 @@ int main() {
         expect(maskThreshold(0.5f, 0.5f) == 255 && maskThreshold(0.3f, 0.5f) == 256 &&
             maskThreshold(0.0f, 0.0f) == 0, "Mask threshold handles equality and constant masks");
 
-        ModelImage stripe{ 4, 2, {} };
+        ModelImage stripe{ 4, 2,{} };
         for (int i = 0; i < 8; ++i) {
             stripe.pixels.insert(stripe.pixels.end(), { 255, 0, 0,
                 static_cast<std::uint8_t>(i == 0 || i == 1 || i == 4 ? 255 : 0) });

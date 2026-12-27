@@ -25,6 +25,9 @@ namespace mage {
     }
 
     inline constexpr unsigned int ShadowMapTextureUnit = 5;
+    inline constexpr unsigned int IrradianceTextureUnit = 6;
+    inline constexpr unsigned int PrefilterTextureUnit = 7;
+    inline constexpr unsigned int BrdfLutTextureUnit = 8;
 
     using MaterialTextures = std::array<TextureHandle, slotIndex(TextureSlot::Count)>;
 
@@ -32,13 +35,11 @@ namespace mage {
         glm::vec4 baseColor{ 1.0f };
         glm::vec4 emissive{ 0.0f };
 
-        float specularStrength = 0.2f;
-        float shininess = 16.0f;
+        float metallic = 0.0f;
+        float roughness = 0.5f;
         float alphaCutoff = 0.5f;
         float normalScale = 1.0f;
         float occlusionStrength = 1.0f;
-        // Negative X selects the existing constant Phong parameters.
-        glm::vec2 metallicRoughness{ -1.0f, 1.0f };
     };
 
     struct MaterialDesc {

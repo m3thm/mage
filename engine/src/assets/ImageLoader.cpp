@@ -7,6 +7,7 @@
 #include <memory>
 #include <algorithm>
 #include <stdexcept>
+#include <cmath>
 
 namespace mage::ImageLoader {
     static std::vector<std::uint8_t> readEncodedImage(const std::filesystem::path& path) {
@@ -33,6 +34,39 @@ namespace mage::ImageLoader {
         }
 
         return bytes;
+    }
+
+    HdrImageData loadHDR(const std::filesystem::path& path) {
+        const auto bytes = readEncodedImage(path);
+        const int length = static_cast<int>(bytes.size());
+        int w = 0, h = 0, channels = 0;
+        if (!stbi_is_hdr_from_memory(bytes.data(), length) ||
+            !stbi_info_from_memory(bytes.data(), length, &w, &h, &channels) ||
+            !HdrImageData::validSize(w, h)) {
+            throw std::runtime_error("Expected 2:1 Radiance HDR up to 8192x4096: " + path.u8string());
+        }
+
+        int decodedW = 0, decodedH = 0;
+        std::unique_ptr<float, decltype(&stbi_image_free)> pixels(
+            stbi_loadf_from_memory(bytes.data(), length, &decodedW, &decodedH,
+                &channels, 3), &stbi_image_free);
+        if (!pixels || decodedW != w || decodedH != h) {
+            throw std::runtime_error("HDR decode failed: " + path.u8string());
+        }
+
+        HdrImageData image;
+        image.width = w;
+        image.height = h;
+        const auto count = static_cast<std::size_t>(w) * h * 3u;
+        image.rgb.assign(pixels.get(), pixels.get() + count);
+        for (float& value : image.rgb) {
+            if (!std::isfinite(value) || value < 0.0f) {
+                throw std::runtime_error("Invalid HDR radiance: " + path.u8string());
+            }
+            // Maximum finite half-float. Preserve ordinary HDR highlights.
+            value = std::min(value, 65504.0f);
+        }
+        return image;
     }
 
     TextureData loadRGBA8(const std::filesystem::path& path, TextureEncoding encoding, RowOrder rowOrder) {
