@@ -1,10 +1,12 @@
 #pragma once
 
 #include <mage/core/TextureData.h>
+#include <mage/core/HdrImageData.h>
 
 #include <filesystem>
 
 namespace mage::ImageLoader {
+    HdrImageData loadHDR(const std::filesystem::path& path);
 
     enum class RowOrder {
         TopFirst,

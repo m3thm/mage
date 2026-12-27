@@ -16,6 +16,7 @@
 #include <mage/gfx/DebugLineRenderer.h>
 #include <mage/gfx/GpuCubemap.h>
 #include <mage/core/ModelData.h>
+#include <mage/core/HdrImageData.h>
 
 #include <vector>
 #include <unordered_map>
@@ -68,6 +69,7 @@ namespace mage {
         ModelHandle createModel(const ModelData& data, ShaderHandle shader);
         TextureHandle createTexture(const TextureData& data);
         CubemapHandle createCubemap(const CubemapData& data);
+        CubemapHandle createHdrCubemap(const HdrImageData& image, int faceSize = 512);
         ShaderHandle createShader(const std::filesystem::path& vertexFile, const std::filesystem::path& fragmentFile);
 
         void destroy(MeshHandle handle) noexcept;

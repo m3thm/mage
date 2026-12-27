@@ -134,6 +134,10 @@ add_library(mage_engine STATIC
     
     include/mage/render/ModelMaterial.h
     src/render/ModelMaterial.cpp
+
+    include/mage/core/HdrImageData.h
+    include/mage/gfx/EnvironmentBaker.h
+    src/gfx/EnvironmentBaker.cpp
 )
 
 target_include_directories(mage_engine PUBLIC

@@ -5,6 +5,7 @@
 #include <mage/core/Frustum.h>
 #include <mage/core/Color.h>
 #include <mage/core/MaskMips.h>
+#include <mage/gfx/EnvironmentBaker.h>
 
 #include "RenderPass.h"
 #include "RenderPasses.h"
@@ -494,6 +495,17 @@ void main() {
             return {};
         }
 
+        return m_Cubemaps.add(std::move(resource));
+    }
+
+    CubemapHandle Renderer::createHdrCubemap(const HdrImageData& image, int faceSize) {
+        if (!m_Initialized || m_FrameActive) {
+            Log::error("Create HDR cubemaps between frames after renderer initialization");
+            return {};
+        }
+
+        auto resource = gfx::EnvironmentBaker::capture(image, faceSize, m_GlState);
+        if (!resource.isValid()) return {};
         return m_Cubemaps.add(std::move(resource));
     }
 

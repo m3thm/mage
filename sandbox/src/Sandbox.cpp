@@ -32,6 +32,7 @@
 #include <cstdint>
 #include <vector>
 #include <exception>
+#include <filesystem>
 
 namespace {
 
@@ -349,25 +350,41 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 	const glm::vec3 sunDirection = glm::normalize(glm::vec3(0.55f, 0.8f, 0.7f));
 
+	const auto root = Paths::executableDirectory();
+	const auto panorama = root / "assets" / "environments" / "workshop.hdr";
+
 	CubemapHandle skybox;
 
-	{
-		const CubemapData skyData = makeProceduralSkyCubemap(skyboxFaceSize, sunDirection);
-
-		if (!skyData.isValid()) {
-			Log::error("Failed to generate procedural sky cubemap");
-			return -1;
+	try {
+		if (std::filesystem::exists(panorama)) {
+			const auto hdr = ImageLoader::loadHDR(panorama);
+			skybox = renderer.createHdrCubemap(hdr, 512);
+			if (!skybox.valid()) {
+				Log::error("HDR capture failed: ", panorama.u8string());
+				return -1;
+			}
+			Log::info("HDR sky ready: ", hdr.width, " x ", hdr.height,
+				" -> six 512 x 512 faces");
 		}
-
-		skybox = renderer.createCubemap(skyData);
+		else {
+			Log::info("No workshop.hdr found. Using procedural sky.");
+			const auto skyData = makeProceduralSkyCubemap(skyboxFaceSize, sunDirection);
+			if (!skyData.isValid()) {
+				Log::error("Failed to generate procedural sky cubemap");
+				return -1;
+			}
+			skybox = renderer.createCubemap(skyData);
+		}
 	}
-
-	if (!skybox.valid() || !renderer.setSkybox(skybox)) {
-		Log::error("Failed to create skybox");
+	catch (const std::exception& error) {
+		Log::error("Skybox initialization failed: ", error.what());
 		return -1;
 	}
 
-	const auto root = Paths::executableDirectory();
+	if (!skybox.valid() || !renderer.setSkybox(skybox)) {
+		Log::error("Failed to set skybox");
+		return -1;
+	}
 
 	const auto shaderDir = root / "shaders";
 
