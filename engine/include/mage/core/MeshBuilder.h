@@ -8,4 +8,7 @@ namespace mage::MeshBuilder {
 
     // Square quad in the XY plane, centred at the origin, with its front facing +Z.
     MeshData makeQuad(float edgeLength = 1.0f);
+
+    // Unit sphere centred at the origin, Y up.
+    MeshData makeSphere();
 }

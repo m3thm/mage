@@ -59,6 +59,8 @@ namespace {
 
 	struct Scene {
 		std::vector<SceneObject> objects;
+		std::vector<SceneObject> spheres;
+		bool showSphereGrid = true;
 		std::vector<SceneModel> models;
 		std::vector<SceneLight> lights;
 
@@ -200,7 +202,9 @@ namespace {
 			}
 		}
 
-		for (const auto& object : scene.objects) {
+		const auto& visibleObjects = scene.showSphereGrid ? scene.spheres : scene.objects;
+		
+		for (const auto& object : visibleObjects) {
 			if (!object.enabled) {
 				continue;
 			}
@@ -230,6 +234,7 @@ namespace {
 		}
 
 		for (const auto& model : scene.models) {
+			if (scene.showSphereGrid) continue;
 			if (!renderer.submitModel(model.model, model.transform.getMatrix(), model.flags)) {
 				allAccepted = false;
 			}
@@ -298,6 +303,12 @@ namespace {
 		ImGui::Text("Binds: shader %zu | material %zu | mesh %zu",
 			stats.shaderBinds, stats.materialBinds, stats.meshBinds);
 
+		ImGui::SeparatorText("Material lab");
+		ImGui::Checkbox("PBR sphere grid", &scene.showSphereGrid);
+		if (scene.showSphereGrid) {
+			ImGui::TextDisabled("Roughness: 0.05 to 1, left to right");
+			ImGui::TextDisabled("Metallic: 0 to 1, top to bottom");
+		}
 		ImGui::SeparatorText("Lights");
 		ImGui::Checkbox("Directional light", &scene.lights[directionalLightIndex].enabled);
 		ImGui::Checkbox("Point light", &scene.lights[pointLightIndex].enabled);
@@ -362,7 +373,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 	const auto textureDir = root / "assets" / "textures";
 
-	const auto shader = renderer.createShader(shaderDir / "phong.vert", shaderDir / "phong.frag");
+	const auto shader = renderer.createShader(shaderDir / "pbr.vert", shaderDir / "pbr.frag");
 
 	const auto mesh = renderer.createMesh(MeshBuilder::makeCube());
 
@@ -444,6 +455,42 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	// Add the scene and application loop below.
 	Scene scene;
 
+	const auto sphereMesh = renderer.createMesh(MeshBuilder::makeSphere());
+	if (!sphereMesh.valid()) {
+		Log::error("Failed to create the material lab sphere");
+		return -1;
+	}
+
+	constexpr float roughnessValues[] = { 0.05f, 0.25f, 0.5f, 0.75f, 1.0f };
+	constexpr float spacing = 1.05f;
+	scene.spheres.reserve(25);
+
+	for (int row = 0; row < 5; ++row) {
+		for (int column = 0; column < 5; ++column) {
+			MaterialDesc desc{};
+			desc.shader = shader;
+			desc.params.baseColor = color::srgbToLinear(
+				glm::vec4(0.86f, 0.40f, 0.18f, 1.0f));
+			desc.params.metallic = static_cast<float>(row) * 0.25f;
+			desc.params.roughness = roughnessValues[column];
+
+			SceneObject sphere{};
+			sphere.mesh = sphereMesh;
+			sphere.material = renderer.createMaterial(desc);
+			if (!sphere.material.valid()) {
+				Log::error("Failed to create sphere material at ", row, ", ", column);
+				return -1;
+			}
+
+			const float x = (static_cast<float>(column) - 2.0f) * spacing;
+			const float y = 0.8f + (2.0f - static_cast<float>(row)) * spacing;
+			sphere.transform.setPosition(glm::vec3(x, y, -1.6f));
+			sphere.transform.setScale(glm::vec3(0.44f));
+			sphere.flags = 0u; // No cast shadows between comparison samples.
+			scene.spheres.push_back(sphere);
+		}
+	}
+
 	SceneObject floorObject;
 
 	floorObject.mesh = mesh;
@@ -487,7 +534,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	keyLight.type = mage::LightType::Directional;
 	keyLight.rayDirection = -sunDirection;
 	keyLight.tint = color::srgbToLinear(glm::vec3(1.0f, 0.94f, 0.82f));
-	keyLight.strength = 0.32f;
+	keyLight.strength = 1.0f;
 	keyLight.castsShadows = true;
 
 	mage::Light accentLight;
@@ -502,7 +549,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	scene.lights.push_back(SceneLight{ keyLight, true });
 
 	const std::size_t pointLightIndex = scene.lights.size();
-	scene.lights.push_back(SceneLight{ accentLight, true });
+	scene.lights.push_back(SceneLight{ accentLight, false });
 
 	scene.debugDemoBox.expand(accentLight.position - glm::vec3(0.25f));
 	scene.debugDemoBox.expand(accentLight.position + glm::vec3(0.25f));

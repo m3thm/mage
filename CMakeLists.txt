@@ -201,4 +201,8 @@ if(BUILD_TESTING)
         NAME mage_model_material_tests
         COMMAND mage_model_material_tests
     )
+        add_executable(mage_sphere_tests tests/SphereTests.cpp)
+    target_link_libraries(mage_sphere_tests PRIVATE mage_engine)
+    mage_enable_warnings(mage_sphere_tests)
+    add_test(NAME mage_sphere_tests COMMAND mage_sphere_tests)
 endif()
