@@ -21,9 +21,7 @@ namespace mage::gfx {
         bool init();
         void shutdown() noexcept;
 
-        // Expects the destination framebuffer and GlState to be set.
-        // The projection must use a rotation-only view so the cube stays around the camera.
-        void draw(const GpuCubemap& cubemap, const glm::mat4& viewProjection);
+        void draw(const GpuCubemap& cubemap, const glm::mat4& viewProjection, float previewLod = -1.0f);
 
     private:
         ShaderProgram m_Shader;

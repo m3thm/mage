@@ -63,7 +63,8 @@ namespace {
 		std::vector<SceneObject> spheres;
 		bool showSphereGrid = true;
 		bool diffuseIbl = true;
-		bool previewIrradiance = false;
+		int skyPreview = 0; // 0 = source, 1 = irradiance, 2 = GGX
+		float prefilterMip = 0.0f;
 		float diffuseIblStrength = 1.0f;
 		std::vector<SceneModel> models;
 		std::vector<SceneLight> lights;
@@ -318,7 +319,14 @@ namespace {
 		ImGui::Checkbox("Diffuse IBL", &scene.diffuseIbl);
 		ImGui::SliderFloat("Diffuse strength", &scene.diffuseIblStrength,
 			0.0f, 4.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-		ImGui::Checkbox("Preview irradiance sky", &scene.previewIrradiance);
+		
+		const char* const previews[] = { "Original sky", "Diffuse irradiance", "GGX prefilter" };
+		ImGui::Combo("Sky preview", &scene.skyPreview, previews, 3);
+		if (scene.skyPreview == 2) {
+			ImGui::SliderFloat("Prefilter mip", &scene.prefilterMip,
+				0.0f, 4.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+			ImGui::Text("Roughness %.3f", scene.prefilterMip / 4.0f);
+		}
 
 		ImGui::SeparatorText("Lights");
 		ImGui::Checkbox("Directional light", &scene.lights[directionalLightIndex].enabled);
@@ -402,6 +410,13 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 		return -1;
 	}
 	Log::info("Diffuse IBL ready: six 32 x 32 faces");
+
+	const auto prefiltered = renderer.createPrefilteredCubemap(skybox);
+	if (!prefiltered.valid()) {
+		Log::error("Specular environment prefilter failed");
+		return -1;
+	}
+	Log::info("GGX prefilter ready: five levels, 128 to 8 pixels per face");
 
 	const auto shaderDir = root / "shaders";
 
@@ -692,7 +707,18 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 			view.irradiance = irradiance;
 			view.diffuseIblStrength = scene.diffuseIbl ? scene.diffuseIblStrength : 0.0f;
-			if (!renderer.setSkybox(scene.previewIrradiance ? irradiance : skybox)) {
+			
+			CubemapHandle visibleSky = skybox;
+			view.skyboxPreviewLod = -1.0f;
+			if (scene.skyPreview == 1) {
+				visibleSky = irradiance;
+			}
+			else if (scene.skyPreview == 2) {
+				visibleSky = prefiltered;
+				view.skyboxPreviewLod = scene.prefilterMip;
+			}
+
+			if (!renderer.setSkybox(visibleSky)) {
 				Log::error("Failed to select environment preview");
 				app.getWindow().requestClose();
 				return;

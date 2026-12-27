@@ -524,6 +524,23 @@ void main() {
         return m_Cubemaps.add(std::move(result));
     }
 
+    CubemapHandle Renderer::createPrefilteredCubemap(CubemapHandle source) {
+        if (!m_Initialized || m_FrameActive) {
+            Log::error("Bake specular IBL between frames after renderer initialization");
+            return {};
+        }
+
+        const auto* input = m_Cubemaps.get(source);
+        if (!input) {
+            Log::error("Invalid source cubemap for specular IBL");
+            return {};
+        }
+
+        auto result = gfx::EnvironmentBaker::prefilter(*input, m_GlState);
+        if (!result.isValid()) return {};
+        return m_Cubemaps.add(std::move(result));
+    }
+
     ShaderHandle Renderer::createShader(const std::filesystem::path& vertexFile, const std::filesystem::path& fragmentFile) {
         if (!m_Initialized || m_FrameActive) {
             Log::error("Cannot create resources while a frame is active or the renderer is uninitialized");

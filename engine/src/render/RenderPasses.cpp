@@ -157,7 +157,7 @@ namespace mage {
         const glm::mat4 rotationOnlyView(glm::mat3(context.view.view));
         const glm::mat4 skyboxViewProjection = context.view.projection * rotationOnlyView;
 
-        m_Renderer.draw(*context.skybox, skyboxViewProjection);
+        m_Renderer.draw(*context.skybox, skyboxViewProjection, context.view.skyboxPreviewLod);
 
         ++context.stats.drawCalls;
         ++context.stats.shaderBinds;

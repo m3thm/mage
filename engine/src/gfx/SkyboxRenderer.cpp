@@ -32,6 +32,7 @@ void main() {
 #version 330 core
 
 uniform samplerCube uSkyboxMap;
+uniform float uPreviewLod;
 
 in vec3 skyDirection;
 
@@ -40,7 +41,10 @@ out vec4 fragmentColor;
 void main() {
     vec3 direction = normalize(skyDirection);
 
-    fragmentColor = vec4(texture(uSkyboxMap, direction).rgb, 1.0);
+    vec3 radiance = uPreviewLod < 0.0
+        ? texture(uSkyboxMap, direction).rgb
+        : textureLod(uSkyboxMap, direction, uPreviewLod).rgb;
+    fragmentColor = vec4(radiance, 1.0);
 }
 )GLSL";
 
@@ -176,7 +180,8 @@ void main() {
         m_Initialized = false;
     }
 
-    void SkyboxRenderer::draw(const GpuCubemap& cubemap, const glm::mat4& viewProjection) {
+    void SkyboxRenderer::draw(const GpuCubemap& cubemap,
+        const glm::mat4& viewProjection, float previewLod) {
         if (!m_Initialized || !cubemap.isValid()) {
             Log::error("Cannot draw skybox");
             return;
@@ -184,12 +189,12 @@ void main() {
 
         m_Shader.activate();
         m_Shader.write("uViewProjection", viewProjection);
+        m_Shader.write("uPreviewLod", previewLod);
         cubemap.bindToUnit(0);
 
         glBindVertexArray(m_VertexArray);
-        glDrawArrays(GL_TRIANGLES, 0, skyboxVertexCount);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
         glBindVertexArray(0);
-
         ShaderProgram::deactivate();
     }
 
