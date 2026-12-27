@@ -40,6 +40,43 @@ void main() {
 }
 )GLSL";
 
+        constexpr const char* diffuseFragment = R"GLSL(#version 330 core
+in vec2 faceXY;
+out vec4 color;
+uniform samplerCube uEnvironment;
+uniform int uFace;
+
+vec3 faceRay(int face, vec2 p) {
+    if (face == 0) return vec3( 1.0, -p.y, -p.x);
+    if (face == 1) return vec3(-1.0, -p.y,  p.x);
+    if (face == 2) return vec3( p.x,  1.0,  p.y);
+    if (face == 3) return vec3( p.x, -1.0, -p.y);
+    if (face == 4) return vec3( p.x, -p.y,  1.0);
+    return vec3(-p.x, -p.y, -1.0);
+}
+
+void main() {
+    vec3 N = normalize(faceRay(uFace, faceXY));
+    vec3 axis = abs(N.y) < 0.999 ? vec3(0,1,0) : vec3(1,0,0);
+    vec3 T = normalize(cross(axis, N));
+    vec3 B = cross(N, T);
+    const int samples = 1024;
+    float resolution = float(textureSize(uEnvironment, 0).x);
+    float texelArea = 12.56637061436 / (6.0 * resolution * resolution);
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < samples; ++i) {
+        float r2 = (float(i) + 0.5) / float(samples);
+        float phi = 6.28318530718 * fract(float(i) * 0.61803398875);
+        float z = sqrt(1.0 - r2);
+        vec3 L = sqrt(r2) * (cos(phi) * T + sin(phi) * B) + z * N;
+        float sampleArea = 3.14159265359 / (float(samples) * z);
+        float lod = max(0.0, 0.5 * log2(sampleArea / texelArea));
+        sum += textureLod(uEnvironment, L, lod).rgb;
+    }
+    color = vec4(sum / float(samples), 1.0);
+}
+)GLSL";
+
         struct CaptureScope {
             GLint viewport[4]{};
             GLint drawFbo{}, program{}, vao{}, active{}, tex2D{}, cube{}, unpack{};
@@ -94,31 +131,48 @@ void main() {
             }
         }
 
+        return bake(&image, nullptr, size, state);
+    }
+
+    GpuCubemap EnvironmentBaker::irradiance(const GpuCubemap& source, GlState& state) {
+        if (!source.isValid() || glGetError() != GL_NO_ERROR) {
+            Log::error("Invalid irradiance source or pending GL error");
+            return {};
+        }
+        return bake(nullptr, &source, 32, state);
+    }
+
+    GpuCubemap EnvironmentBaker::bake(const HdrImageData* panorama,
+        const GpuCubemap* source, int size, GlState& state) {
         GpuCubemap result;
         CaptureScope scope;
-        auto shader = ShaderProgram::fromSources(captureVertex, captureFragment);
+        auto shader = ShaderProgram::fromSources(captureVertex,
+            source ? diffuseFragment : captureFragment);
         if (!shader.isValid()) {
             Log::error("HDR capture shader failed");
             return {};
         }
 
-        glGenTextures(1, &scope.panorama);
+        if (panorama) glGenTextures(1, &scope.panorama);
         glGenTextures(1, &result.m_Texture);
         glGenFramebuffers(1, &scope.framebuffer);
         glGenVertexArrays(1, &scope.triangle);
-        if (!scope.panorama || !result.m_Texture || !scope.framebuffer || !scope.triangle) {
+        if ((panorama && !scope.panorama) || !result.m_Texture || !scope.framebuffer || !scope.triangle) {
             Log::error("HDR capture object allocation failed");
             return {};
         }
 
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-        glBindTexture(GL_TEXTURE_2D, scope.panorama);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB32F, image.width, image.height,
-            0, GL_RGB, GL_FLOAT, image.rgb.data());
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        if (panorama) {
+            const auto& image = *panorama;
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+            glBindTexture(GL_TEXTURE_2D, scope.panorama);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB32F, image.width, image.height,
+                0, GL_RGB, GL_FLOAT, image.rgb.data());
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        }
 
         glBindTexture(GL_TEXTURE_CUBE_MAP, result.m_Texture);
         for (int face = 0; face < 6; ++face) {
@@ -128,7 +182,8 @@ void main() {
         glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER,
+            source ? GL_LINEAR : GL_LINEAR_MIPMAP_LINEAR);
         glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         if (glGetError() != GL_NO_ERROR) {
             Log::error("HDR texture upload or face allocation failed");
@@ -148,7 +203,14 @@ void main() {
         glViewport(0, 0, size, size);
         glBindVertexArray(scope.triangle);
         shader.activate();
-        shader.write("uPanorama", 0);
+        if (source) {
+            // The FBO references result by name. Sample only the input cube.
+            source->bindToUnit(0);
+            shader.write("uEnvironment", 0);
+        }
+        else {
+            shader.write("uPanorama", 0);
+        }
         for (int face = 0; face < 6; ++face) {
             glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                 GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, result.m_Texture, 0);
@@ -165,7 +227,7 @@ void main() {
         }
 
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(scope.drawFbo));
-        glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
+        if (!source) glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
         if (glGetError() != GL_NO_ERROR) {
             Log::error("HDR mip generation failed");
             return {};

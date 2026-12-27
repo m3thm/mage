@@ -62,6 +62,9 @@ namespace {
 		std::vector<SceneObject> objects;
 		std::vector<SceneObject> spheres;
 		bool showSphereGrid = true;
+		bool diffuseIbl = true;
+		bool previewIrradiance = false;
+		float diffuseIblStrength = 1.0f;
 		std::vector<SceneModel> models;
 		std::vector<SceneLight> lights;
 
@@ -310,6 +313,13 @@ namespace {
 			ImGui::TextDisabled("Roughness: 0.05 to 1, left to right");
 			ImGui::TextDisabled("Metallic: 0 to 1, top to bottom");
 		}
+
+		ImGui::SeparatorText("Environment");
+		ImGui::Checkbox("Diffuse IBL", &scene.diffuseIbl);
+		ImGui::SliderFloat("Diffuse strength", &scene.diffuseIblStrength,
+			0.0f, 4.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+		ImGui::Checkbox("Preview irradiance sky", &scene.previewIrradiance);
+
 		ImGui::SeparatorText("Lights");
 		ImGui::Checkbox("Directional light", &scene.lights[directionalLightIndex].enabled);
 		ImGui::Checkbox("Point light", &scene.lights[pointLightIndex].enabled);
@@ -385,6 +395,13 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 		Log::error("Failed to set skybox");
 		return -1;
 	}
+
+	const auto irradiance = renderer.createIrradianceCubemap(skybox);
+	if (!irradiance.valid()) {
+		Log::error("Diffuse IBL bake failed");
+		return -1;
+	}
+	Log::info("Diffuse IBL ready: six 32 x 32 faces");
 
 	const auto shaderDir = root / "shaders";
 
@@ -672,6 +689,14 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 			view.timeSeconds = elapsedTime;
 			view.exposure = scene.exposure;
+
+			view.irradiance = irradiance;
+			view.diffuseIblStrength = scene.diffuseIbl ? scene.diffuseIblStrength : 0.0f;
+			if (!renderer.setSkybox(scene.previewIrradiance ? irradiance : skybox)) {
+				Log::error("Failed to select environment preview");
+				app.getWindow().requestClose();
+				return;
+			}
 
 			if (scene.flashlightEnabled) {
 				scene.flashlight.position = camera.getPosition();

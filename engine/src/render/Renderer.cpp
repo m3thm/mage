@@ -509,6 +509,21 @@ void main() {
         return m_Cubemaps.add(std::move(resource));
     }
 
+    CubemapHandle Renderer::createIrradianceCubemap(CubemapHandle source) {
+        if (!m_Initialized || m_FrameActive) {
+            Log::error("Bake irradiance between frames after renderer initialization");
+            return {};
+        }
+        const auto* input = m_Cubemaps.get(source);
+        if (!input) {
+            Log::error("Invalid source cubemap for diffuse IBL");
+            return {};
+        }
+        auto result = gfx::EnvironmentBaker::irradiance(*input, m_GlState);
+        if (!result.isValid()) return {};
+        return m_Cubemaps.add(std::move(result));
+    }
+
     ShaderHandle Renderer::createShader(const std::filesystem::path& vertexFile, const std::filesystem::path& fragmentFile) {
         if (!m_Initialized || m_FrameActive) {
             Log::error("Cannot create resources while a frame is active or the renderer is uninitialized");
@@ -564,6 +579,7 @@ void main() {
             resource.write("uMetallicRoughnessMap", static_cast<int>(slotIndex(TextureSlot::MetallicRoughness)));
             resource.write("uOcclusionMap", static_cast<int>(slotIndex(TextureSlot::Occlusion)));
             resource.write("uShadowMap", static_cast<int>(ShadowMapTextureUnit));
+            resource.write("uIrradianceMap", static_cast<int>(IrradianceTextureUnit));
         }
 
         ShaderProgram::deactivate();
@@ -1449,6 +1465,16 @@ void main() {
         }
 
         m_View = view;
+
+        if (!std::isfinite(view.diffuseIblStrength) || view.diffuseIblStrength < 0.0f) {
+            Log::error("Diffuse IBL strength must be finite and non-negative");
+            return false;
+        }
+        if (view.irradiance.valid() && !isAlive(view.irradiance)) {
+            Log::error("RenderView references a stale irradiance cubemap");
+            return false;
+        }
+
         m_Stats = {};
         m_GlState.resetFrameStats();
         m_Items.clear();
@@ -1640,12 +1666,15 @@ void main() {
         }
 
         const FrameData frame = packFrame(m_View);
-        const LightData lighting = packLights(
+        
+        const GpuCubemap* irradiance = m_Cubemaps.get(m_View.irradiance);
+        LightData lighting = packLights(
             m_Lights,
             m_ShadowLightIndex,
             m_ShadowViewProjection,
             m_ShadowSettings
         );
+        lighting.ambient[3] = irradiance ? m_View.diffuseIblStrength : -1.0f;
 
         if (!m_FrameUniforms.upload(&frame, sizeof(frame)) || !m_LightUniforms.upload(&lighting, sizeof(lighting))) {
             Log::error("Failed to upload frame uniform data");
@@ -1670,6 +1699,7 @@ void main() {
             m_Stats,
             static_cast<QueueExecutor&>(*this),
             skybox,
+            irradiance,
             m_Wireframe,
             shadowsEnabled
         };

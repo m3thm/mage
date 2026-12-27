@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mage/core/Handle.h>
 #include <glm/glm.hpp>
 
 namespace mage {
@@ -15,6 +16,9 @@ namespace mage {
 
         float timeSeconds = 0.0f;
         float exposure = 1.0f;
+
+        CubemapHandle irradiance{};
+        float diffuseIblStrength = 1.0f;
     };
 
 }

@@ -70,6 +70,7 @@ namespace mage {
         TextureHandle createTexture(const TextureData& data);
         CubemapHandle createCubemap(const CubemapData& data);
         CubemapHandle createHdrCubemap(const HdrImageData& image, int faceSize = 512);
+        CubemapHandle createIrradianceCubemap(CubemapHandle source);
         ShaderHandle createShader(const std::filesystem::path& vertexFile, const std::filesystem::path& fragmentFile);
 
         void destroy(MeshHandle handle) noexcept;

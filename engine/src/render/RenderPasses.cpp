@@ -116,6 +116,10 @@ namespace mage {
 
         context.state.setWireframe(context.wireframe);
 
+        if (context.irradiance) {
+            context.irradiance->bindToUnit(IrradianceTextureUnit);
+        }
+
         context.queues.execute(context.opaqueQueue, QueueKind::Opaque, context.state, context.stats);
 
         return true;
@@ -163,9 +167,12 @@ namespace mage {
 
     bool TransparentPass::execute(PassContext& context) {
         if (!context.transparentQueue.empty()) {
-            context.queues.execute(context.transparentQueue, QueueKind::Transparent, context.state, context.stats);
+            if (context.irradiance) {
+                context.irradiance->bindToUnit(IrradianceTextureUnit);
+            }
+            context.queues.execute(context.transparentQueue, QueueKind::Transparent,
+                context.state, context.stats);
         }
-
         return true;
     }
 

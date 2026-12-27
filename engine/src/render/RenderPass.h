@@ -27,6 +27,7 @@ namespace mage {
         RendererStats& stats;
         QueueExecutor& queues;
         const GpuCubemap* skybox;
+        const GpuCubemap* irradiance;
         bool wireframe;
         bool shadowsEnabled;
     };
