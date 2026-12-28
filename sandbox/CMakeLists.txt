@@ -17,6 +17,8 @@ add_custom_target(sandbox_assets
 
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/shaders" "${sandbox_runtime_dir}/shaders"
 
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/assets/models" "${sandbox_runtime_dir}/assets/models"
+
     COMMAND ${CMAKE_COMMAND}
         "-DSOURCE_HDR=${PROJECT_SOURCE_DIR}/assets/environments/workshop.hdr"
         "-DOUTPUT_DIR=${sandbox_runtime_dir}/assets/environments"

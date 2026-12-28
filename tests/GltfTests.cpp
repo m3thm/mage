@@ -587,13 +587,17 @@ namespace {
         const ModelData model = GltfLoader::load(builder.write(body));
 
         test.expect(model.meshes.size() == 1, "Shared mesh is stored once");
-        test.expect(model.nodes.size() == 2, "Only nodes with meshes become ModelNode instances");
-        test.expect(model.nodes[0].mesh == 0 && model.nodes[1].mesh == 0,
+        test.expect(model.nodes.size() == 3, "Empty parent is retained");
+        if (model.nodes.size() != 3) return;
+        test.expect(!model.nodes[0].parent && !model.nodes[0].mesh &&
+            model.nodes[1].parent == 0 && model.nodes[2].parent == 1,
+            "Parents precede children");
+        test.expect(model.nodes[1].mesh == 0 && model.nodes[2].mesh == 0,
             "Both renderable nodes reference the shared mesh");
 
-        const glm::vec4 firstPoint = model.nodes[0].world * glm::vec4{ 1.0f, 0.0f, 0.0f, 1.0f };
-        const glm::vec4 secondPoint = model.nodes[1].world * glm::vec4{ 1.0f, 0.0f, 0.0f, 1.0f };
-        const glm::vec4 secondYPoint = model.nodes[1].world * glm::vec4{ 0.0f, 1.0f, 0.0f, 1.0f };
+        const glm::vec4 firstPoint = model.nodes[1].world * glm::vec4{ 1.0f, 0.0f, 0.0f, 1.0f };
+        const glm::vec4 secondPoint = model.nodes[2].world * glm::vec4{ 1.0f, 0.0f, 0.0f, 1.0f };
+        const glm::vec4 secondYPoint = model.nodes[2].world * glm::vec4{ 0.0f, 1.0f, 0.0f, 1.0f };
 
         test.expect(nearVec4(firstPoint, glm::vec4{ 6.0f, 2.0f, 3.0f, 1.0f }),
             "Child world translation includes parent translation");
@@ -601,6 +605,37 @@ namespace {
             "Grandchild world transform includes translation and scale");
         test.expect(nearVec4(secondYPoint, glm::vec4{ 5.0f, 9.0f, 3.0f, 1.0f }),
             "Grandchild world transform applies its scale");
+
+        GltfBuilder other(root / "matrix_roots");
+        addTriangle(other, position, normal);
+        const auto forest = GltfLoader::load(other.write(
+            std::string(R"("meshes":[{"primitives":[)") + basicPrimitive(position, normal) + "]}]" +
+            R"(,"nodes":[{"name":"Root","children":[1],"scale":[2,2,2]},)"
+            R"({"mesh":0,"matrix":[1,0,0,0,0,1,0,0,0,0,1,0,3,0,0,1]},)"
+            R"({"name":"Other"}],"scenes":[{"nodes":[0,2]}],"scene":0)"));
+        const auto& nodes = forest.nodes;
+        test.expect(nodes.size() == 3 && validateModelNodes(nodes, forest.meshes.size()),
+            "Valid multi-root hierarchy");
+        if (nodes.size() != 3) return;
+        test.expect(nodes[0].name == "Root" && nodes[1].name.empty() &&
+            nodes[2].name == "Other" && !nodes[0].parent && !nodes[2].parent &&
+            nodes[1].parent == 0 && !nodes[2].mesh, "Root and child metadata");
+        test.expect(nodes[1].local[3][0] == 3.0f && nodes[1].world[3][0] == 6.0f,
+            "Parent scale acts on matrix translation");
+        auto bad = nodes;
+        for (std::size_t parent : {1u, 2u, 99u}) {
+            bad[1].parent = parent;
+            test.expect(!validateModelNodes(bad, 1), "Reject self, forward or missing parent");
+        }
+        bad = nodes;
+        bad[1].mesh = 1;
+        test.expect(!validateModelNodes(bad, 1), "Reject out-of-range mesh");
+        bad = nodes;
+        bad[1].world[3][0] = 3.0f;
+        test.expect(!validateModelNodes(bad, 1), "Reject inconsistent world");
+        bad = nodes;
+        bad[2].local[0][3] = 1.0f;
+        test.expect(!validateModelNodes(bad, 1), "Reject projective matrix");
     }
 
     // Generated 1x2 RGBA PNG: half-red on top, translucent blue below.

@@ -138,6 +138,10 @@ add_library(mage_engine STATIC
     include/mage/core/HdrImageData.h
     include/mage/gfx/EnvironmentBaker.h
     src/gfx/EnvironmentBaker.cpp
+
+    src/render/RenderUtils.h
+    include/mage/render/ResourceManager.h
+    src/render/ResourceManager.cpp
 )
 
 target_include_directories(mage_engine PUBLIC

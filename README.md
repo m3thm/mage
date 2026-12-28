@@ -13,9 +13,9 @@ A cross-platform OpenGL renderer written in C++17. Mage began as a [LearnOpenGL]
 - Metallic-roughness PBR with GGX direct lighting and directional shadows
 - Directional, point and spot lights
 - Image-based lighting with diffuse irradiance, GGX reflections and a BRDF lookup table
-- Static glTF 2.0 models with normal maps and alpha cutouts
+- Static glTF 2.0 models with normal maps, alpha cutouts and parent-first node hierarchies
 - Skyboxes and alpha-blended transparency
-- Renderer-owned GPU resources with typed generational handles
+- A ResourceManager with typed generational handles, owned by Renderer
 - Dear ImGui diagnostics and debug drawing
 
 ## Getting Started
@@ -46,11 +46,15 @@ The executable is in `build/sandbox/bin/Release/`. CI builds Windows, Ubuntu 24.
 
 WASD to move, mouse to look, scroll to zoom, **F3** for the diagnostics panel, **L** for the flashlight, **F1/F2** for solid or wireframe, **Esc** to exit.
 
-## Material lab
+## Sandbox scenes
 
-The sandbox shows 25 spheres with a shared mesh, with roughness increasing left to right and metallic increasing top to bottom.
+Press **F3** and choose **Scene**. Switching resets the camera. Both scenes load at startup.
 
-Press **F3** to adjust lighting, sky preview and exposure (disable both direct lights to isolate environment lighting), or **L** to toggle the flashlight in camera mode.
+**Material lab** shows 25 spheres with a shared mesh, with roughness increasing left to right and metallic increasing top to bottom.
+
+**Model scene** places a sci-fi helmet and a vase of flowers on a tiled floor. Look for cutout leaf shadows, blended glass and repeating normal maps. Keep the assets/models folder beside the executable.
+
+Use Diagnostics to adjust lighting, sky preview and exposure (disable both direct lights to isolate environment lighting), or **L** to toggle the flashlight in camera mode.
 
 To use your own sky, add a 2:1 Radiance HDR panorama at `assets/environments/workshop.hdr` and rebuild; otherwise, a fresh build uses a procedural one.
 

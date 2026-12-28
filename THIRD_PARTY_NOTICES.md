@@ -27,9 +27,11 @@ Core with GL_KHR_debug.
 
 ## Demonstration Assets
 
-The sun lattice mesh and its embedded RGBA mask in
-`assets/models/sun_lattice.gltf` are procedurally generated for Mage.
-No external source images are used for this model.
+The model scene uses these [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) assets.
+
+- [DamagedHelmet](https://github.khronos.org/glTF-Sample-Viewer-Release/?model=DamagedHelmet)
+- [GlassVaseFlowers](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/GlassVaseFlowers) by Eric Chadwick (vase) and Rico Cilliers (flowers), 2023. Only the alpha-blended vase and its flowers are included.
+- [Floor Tiles 02](https://polyhaven.com/a/floor_tiles_02) from Poly Haven. Mage uses the diffuse and OpenGL normal textures and repacks AO and roughness with zero metallic on a generated quad.
 
 Wood_Crate_001_basecolor.jpg
 
@@ -41,9 +43,6 @@ Wood_Crate_001_basecolor.jpg
 Mage generates its default 1x1 fallback textures at runtime:
 white sRGB colour, flat normal (128, 128, 255) and white linear
 data textures. No external image files are used for these textures.
-
-The two embedded PNGs in assets/models/crystal_cluster.gltf are
-procedurally generated colour and tangent-space normal patterns.
 
 ## MikkTSpace
 
