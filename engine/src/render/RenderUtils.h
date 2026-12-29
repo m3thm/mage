@@ -28,7 +28,7 @@ namespace mage {
             return source;
         }
 
-        bool isFiniteVector(const glm::vec4& value) noexcept {
+        inline bool isFiniteVector(const glm::vec4& value) noexcept {
             return std::isfinite(value.x) &&
                 std::isfinite(value.y) &&
                 std::isfinite(value.z) &&

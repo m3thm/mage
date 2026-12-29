@@ -2,6 +2,8 @@
 
 namespace mage::gfx {
 
+    enum class FramebufferColor { RGBA16F, RGBA8 };
+
     enum class FramebufferLayout {
         ColorAndDepth,
         DepthOnly
@@ -12,6 +14,7 @@ namespace mage::gfx {
         int height = 0;
         int samples = 1;
         FramebufferLayout layout = FramebufferLayout::ColorAndDepth;
+        FramebufferColor color = FramebufferColor::RGBA16F;
     };
 
     class Framebuffer {
@@ -46,6 +49,7 @@ namespace mage::gfx {
         bool resolveColorTo(Framebuffer& destination) const;
 
         static void bindDefault();
+        unsigned int colorTextureId() const noexcept { return m_ColorTexture; }
 
     private:
         unsigned int m_Framebuffer = 0;

@@ -32,6 +32,8 @@
 #include <vector>
 #include <exception>
 #include <filesystem>
+#include <string>
+#include <glm/gtc/type_ptr.hpp>
 
 namespace {
 
@@ -40,7 +42,20 @@ namespace {
 		mage::MaterialHandle material;
 	};
 
+	struct Choice {
+		std::string label;
+		mage::MaterialHandle handle;
+	};
+
 	struct Scene {
+		bool viewport = false;
+		bool debugLine = false;
+		bool farTest = false;
+		bool shadows[2] = { false, true };
+		float boxSize = 24.0f;
+		std::vector<Choice> choices[2];
+		int selected[2] = { 0, 0 };
+		bool rejected = false;
 		int selection = 0;
 		mage::ModelHandle floor{}, helmet{}, vase{};
 		mage::MeshHandle sphereMesh;
@@ -162,6 +177,79 @@ namespace {
 		return cubemap;
 	}
 
+	glm::vec3 modelOffset(const Scene& scene) {
+		return glm::vec3(scene.selection == 1 && scene.farTest ? 100.0f : 0.0f, 0, 0);
+	}
+
+	void collectMaterials(Scene& scene, const mage::ResourceManager& rm) {
+		for (std::size_t i = 0; i < scene.spheres.size(); ++i) {
+			scene.choices[0].push_back({ "Row " + std::to_string(i / 5 + 1) +
+				", column " + std::to_string(i % 5 + 1), scene.spheres[i].material });
+		}
+		auto& list = scene.choices[1];
+		const auto append = [&](mage::ModelHandle model, const char* name) {
+			const auto* nodes = rm.modelNodes(model);
+			if (!nodes) return;
+			for (const auto& node : *nodes) {
+				if (!node.mesh) continue;
+				const auto* parts = rm.meshPrimitives(model, *node.mesh);
+				if (!parts) continue;
+				for (const auto& part : *parts) {
+					if (std::any_of(list.begin(), list.end(), [&](const Choice& c) {
+						return c.handle == part.material;
+						})) continue;
+					list.push_back({ std::string(name) + " #" +
+						std::to_string(part.material.index), part.material });
+				}
+			}
+			};
+		append(scene.floor, "Floor");
+		append(scene.helmet, "Helmet");
+		append(scene.vase, "Vase / flowers");
+	}
+
+	void editMaterial(Scene& scene, mage::ResourceManager& rm) {
+		if (!ImGui::CollapsingHeader("Material editor")) return;
+		const auto& list = scene.choices[scene.selection];
+		if (list.empty()) return;
+		auto& index = scene.selected[scene.selection];
+		if (ImGui::BeginCombo("Material", list[index].label.c_str())) {
+			for (int i = 0; i < static_cast<int>(list.size()); ++i) {
+				if (ImGui::Selectable(list[i].label.c_str(), index == i)) {
+					index = i;
+					scene.rejected = false;
+				}
+			}
+			ImGui::EndCombo();
+		}
+		const auto handle = list[index].handle;
+		auto copy = rm.getMaterial(handle);
+		if (!copy) {
+			ImGui::TextDisabled("Material unavailable");
+			return;
+		}
+		auto& p = copy->params;
+		bool changed = ImGui::ColorEdit4("Base (linear)", glm::value_ptr(p.baseColor),
+			ImGuiColorEditFlags_Float);
+		const auto clamp = ImGuiSliderFlags_AlwaysClamp;
+		changed |= ImGui::SliderFloat("Metallic", &p.metallic, 0, 1, "%.3f", clamp);
+		changed |= ImGui::SliderFloat("Roughness", &p.roughness, 0, 1, "%.3f", clamp);
+		changed |= ImGui::DragFloat3("Emission RGB", glm::value_ptr(p.emissive),
+			0.02f, 0.0f, 32.0f, "%.2f", clamp);
+		const char* modes[] = { "Opaque", "Cutout", "Blend" };
+		int mode = static_cast<int>(copy->state.blend);
+		if (ImGui::Combo("Blend mode", &mode, modes, 3)) {
+			copy->state.blend = static_cast<mage::BlendMode>(mode);
+			copy->state.depthTest = true;
+			copy->state.depthWrite = mode != 2;
+			changed = true;
+		}
+		changed |= ImGui::SliderFloat("Alpha cutoff", &p.alphaCutoff, 0, 1, "%.3f", clamp);
+		if (changed) scene.rejected = !rm.updateMaterial(handle, *copy);
+		if (scene.rejected) ImGui::TextDisabled("Edit rejected. Previous values retained.");
+		if (scene.selection == 1) ImGui::TextWrapped("All instances share this material.");
+	}
+
 	bool submitScene(const Scene& scene, const mage::RenderView& view, mage::Renderer& renderer) {
 		if (!renderer.beginFrame(view)) {
 			return false;
@@ -178,7 +266,7 @@ namespace {
 		if (scene.selection == 0) {
 			for (const auto& sphere : scene.spheres) {
 				const mage::RenderItem item{
-					scene.sphereMesh, sphere.material, sphere.transform.getMatrix(), 0u
+					scene.sphereMesh, sphere.material, sphere.transform.getMatrix(), mage::RenderFlags::CastsShadow
 				};
 				if (!renderer.submit(item)) {
 					allAccepted = false;
@@ -187,7 +275,8 @@ namespace {
 		}
 		else {
 			const auto place = [&](mage::ModelHandle model, glm::vec3 position, float scale) {
-				const auto world = glm::scale(glm::translate(glm::mat4(1.0f), position),
+				const auto world = glm::scale(glm::translate(glm::mat4(1.0f),
+					position + modelOffset(scene)),
 					glm::vec3(scale));
 				if (!renderer.submitModel(model, world, mage::RenderFlags::CastsShadow)) {
 					allAccepted = false;
@@ -198,7 +287,13 @@ namespace {
 			place(scene.vase, glm::vec3(0.68f, 0.0f, 0.0f), 6.0f);
 		}
 
+		if (scene.debugLine) {
+			const auto o = modelOffset(scene);
+			if (!renderer.submitDebugLine(o + glm::vec3(-1, 1, 0),
+				o + glm::vec3(1, 1, 0), glm::vec3(0, 1, 0))) allAccepted = false;
+		}
 		const bool completed = renderer.endFrame();
+
 		return allAccepted && completed;
 	}
 
@@ -218,10 +313,10 @@ namespace {
 		const FrameTiming& timing,
 		const mage::RendererStats& stats,
 		bool uiMode,
-		Scene& scene) {
+		Scene& scene, mage::ResourceManager& rm) {
 
 		ImGui::SetNextWindowPos(ImVec2(16.0f, 16.0f), ImGuiCond_Once);
-		ImGui::SetNextWindowSize(ImVec2(360.0f, 0.0f), ImGuiCond_Once);
+		ImGui::SetNextWindowSize(ImVec2(400.0f, 620.0f), ImGuiCond_FirstUseEver);
 		ImGui::Begin("Diagnostics");
 
 		ImGui::SeparatorText("Frame");
@@ -244,7 +339,14 @@ namespace {
 			stats.shaderBinds, stats.materialBinds, stats.meshBinds);
 
 		const char* const choices[] = { "Material lab", "Model scene" };
-		ImGui::Combo("Scene", &scene.selection, choices, 2);
+		if (ImGui::Combo("Scene", &scene.selection, choices, 2)) scene.rejected = false;
+		ImGui::Checkbox("Viewport window", &scene.viewport);
+		ImGui::Checkbox("Debug line", &scene.debugLine);
+		if (scene.selection == 1) ImGui::Checkbox("Far shadow test", &scene.farTest);
+		ImGui::Checkbox("Shadows", &scene.shadows[scene.selection]);
+		ImGui::SliderFloat("Shadow box width", &scene.boxSize, 1, 64, "%.1f",
+	    ImGuiSliderFlags_AlwaysClamp);
+		editMaterial(scene, rm);
 		if (scene.selection == 0) {
 			ImGui::TextDisabled("Roughness: 0.05 to 1, left to right");
 			ImGui::TextDisabled("Metallic: 0 to 1, top to bottom");
@@ -427,6 +529,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	}
 #endif
 
+	collectMaterials(scene, renderer.resources());
 	scene.directional.type = mage::LightType::Directional;
 	scene.directional.rayDirection = -sunDirection;
 	scene.directional.tint = color::srgbToLinear(glm::vec3(1.0f, 0.94f, 0.82f));
@@ -516,11 +619,17 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 				}
 
 				const int previousScene = scene.selection;
-				drawDiagnosticsPanel(frameTiming, previousStats, uiMode, scene);
-				if (previousScene != scene.selection) {
+				const bool previousFar = scene.farTest;
+				drawDiagnosticsPanel(frameTiming, previousStats, uiMode, scene, renderer.resources());
+				scene.directional.castsShadows = scene.shadows[scene.selection];
+				auto settings = renderer.getShadowSettings();
+				settings.boxSize = scene.boxSize;
+				if (!renderer.setShadowSettings(settings)) {
+					scene.boxSize = renderer.getShadowSettings().boxSize;
+				}
+				if (previousScene != scene.selection || previousFar != scene.farTest) {
 					const bool models = scene.selection == 1;
-					scene.directional.castsShadows = models;
-					camera = Camera(models ? glm::vec3(0.0f, 1.55f, 3.45f)
+					camera = Camera(models ? modelOffset(scene) + glm::vec3(0.0f, 1.55f, 3.45f)
 						: glm::vec3(0.0f, 0.8f, 5.5f));
 					if (models) {
 						camera.setRotation(glm::angleAxis(glm::radians(-14.0f),
@@ -530,87 +639,115 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 		},
 
 		[&](FramebufferSize size) {
-			renderer.onResize(size.width, size.height);
+			// Keep the original camera, lighting and statistics code in this lambda.
+			const auto drawImage = [&](int width, int height) -> bool {
+				renderer.onResize(width, height);
+				const float aspect = static_cast<float>(width) / static_cast<float>(height);
 
-			const float aspect = static_cast<float>(size.width) / static_cast<float>(size.height);
+				RenderView view;
 
-			RenderView view;
+				view.view = camera.getViewMatrix();
+				view.projection = camera.getProjectionMatrix(aspect);
+				view.position = camera.getPosition();
 
-			view.view = camera.getViewMatrix();
-			view.projection = camera.getProjectionMatrix(aspect);
-			view.position = camera.getPosition();
+				view.nearPlane = camera.getNearPlane();
+				view.farPlane = camera.getFarPlane();
 
-			view.nearPlane = camera.getNearPlane();
-			view.farPlane = camera.getFarPlane();
+				view.timeSeconds = elapsedTime;
+				view.exposure = scene.exposure;
 
-			view.timeSeconds = elapsedTime;
-			view.exposure = scene.exposure;
+				view.irradiance = irradiance;
+				view.prefiltered = scene.specularIbl ? prefiltered : CubemapHandle{};
+				view.diffuseIblStrength = scene.diffuseIbl ? scene.diffuseIblStrength : 0.0f;
 
-			view.irradiance = irradiance;
-			view.prefiltered = scene.specularIbl ? prefiltered : CubemapHandle{};
-			view.diffuseIblStrength = scene.diffuseIbl ? scene.diffuseIblStrength : 0.0f;
-
-			CubemapHandle visibleSky = skybox;
-			view.skyboxPreviewLod = -1.0f;
-			if (scene.skyPreview == 1) {
-				visibleSky = irradiance;
-			}
-			else if (scene.skyPreview == 2) {
-				visibleSky = prefiltered;
-				view.skyboxPreviewLod = scene.prefilterMip;
-			}
-
-			if (!renderer.setSkybox(visibleSky)) {
-				Log::error("Failed to select environment preview");
-				app.getWindow().requestClose();
-				return;
-			}
-
-			if (scene.flashlightEnabled) {
-				scene.flashlight.position = camera.getPosition();
-
-				scene.flashlight.rayDirection = camera.getFront();
-			}
-
-			if (!submitScene(scene, view, renderer)) {
-				Log::error("Scene submission or rendering failed");
-			}
-			else {
-				++frameNumber;
-
-				const RendererStats stats = renderer.getStats();
-
-				const bool changed =
-					stats.submittedItems != previousStats.submittedItems ||
-					stats.queuedItems != previousStats.queuedItems ||
-					stats.renderedItems != previousStats.renderedItems ||
-					stats.skippedItems != previousStats.skippedItems ||
-					stats.frustumCulled != previousStats.frustumCulled ||
-					stats.drawCalls != previousStats.drawCalls ||
-					stats.shaderBinds != previousStats.shaderBinds ||
-					stats.materialBinds != previousStats.materialBinds ||
-					stats.meshBinds != previousStats.meshBinds ||
-					stats.stateChanges != previousStats.stateChanges;
-
-				if (frameNumber <= 2 || changed) {
-					Log::info(
-						"Frame: ", frameNumber,
-						" | Submitted: ", stats.submittedItems,
-						" | Queued: ", stats.queuedItems,
-						" | Rendered: ", stats.renderedItems,
-						" | Culled: ", stats.frustumCulled,
-						" | Skipped: ", stats.skippedItems,
-						" | Draw calls: ", stats.drawCalls,
-						" | Shader binds: ", stats.shaderBinds,
-						" | Material binds: ", stats.materialBinds,
-						" | Mesh binds: ", stats.meshBinds,
-						" | State changes: ", stats.stateChanges
-					);
+				CubemapHandle visibleSky = skybox;
+				view.skyboxPreviewLod = -1.0f;
+				if (scene.skyPreview == 1) {
+					visibleSky = irradiance;
+				}
+				else if (scene.skyPreview == 2) {
+					visibleSky = prefiltered;
+					view.skyboxPreviewLod = scene.prefilterMip;
 				}
 
-				previousStats = stats;
-			}
+				if (!renderer.setSkybox(visibleSky)) {
+					Log::error("Failed to select environment preview");
+					app.getWindow().requestClose();
+					return false;
+				}
 
+				if (scene.flashlightEnabled) {
+					scene.flashlight.position = camera.getPosition();
+
+					scene.flashlight.rayDirection = camera.getFront();
+				}
+
+				if (!submitScene(scene, view, renderer)) {
+					Log::error("Scene submission or rendering failed");
+					return false;
+				}
+				else {
+					++frameNumber;
+
+					const RendererStats stats = renderer.getStats();
+
+					const bool changed =
+						stats.submittedItems != previousStats.submittedItems ||
+						stats.queuedItems != previousStats.queuedItems ||
+						stats.renderedItems != previousStats.renderedItems ||
+						stats.skippedItems != previousStats.skippedItems ||
+						stats.frustumCulled != previousStats.frustumCulled ||
+						stats.drawCalls != previousStats.drawCalls ||
+						stats.shaderBinds != previousStats.shaderBinds ||
+						stats.materialBinds != previousStats.materialBinds ||
+						stats.meshBinds != previousStats.meshBinds ||
+						stats.stateChanges != previousStats.stateChanges;
+
+					if (frameNumber <= 2 || changed) {
+						Log::info(
+							"Frame: ", frameNumber,
+							" | Submitted: ", stats.submittedItems,
+							" | Queued: ", stats.queuedItems,
+							" | Rendered: ", stats.renderedItems,
+							" | Culled: ", stats.frustumCulled,
+							" | Skipped: ", stats.skippedItems,
+							" | Draw calls: ", stats.drawCalls,
+							" | Shader binds: ", stats.shaderBinds,
+							" | Material binds: ", stats.materialBinds,
+							" | Mesh binds: ", stats.meshBinds,
+							" | State changes: ", stats.stateChanges
+						);
+					}
+
+					previousStats = stats;
+				}
+
+				return true;
+				};
+
+			if (!renderer.setTextureOutput(scene.viewport)) {
+				app.getWindow().requestClose();
+			}
+			else if (!scene.viewport) {
+				drawImage(size.width, size.height);
+			}
+			else {
+				ImGui::SetNextWindowSize(ImVec2(720, 480), ImGuiCond_FirstUseEver);
+				if (ImGui::Begin("Viewport")) {
+					const ImVec2 area = ImGui::GetContentRegionAvail();
+					const auto scale = ImGui::GetIO().DisplayFramebufferScale;
+					const int w = static_cast<int>(std::round(area.x * scale.x));
+					const int h = static_cast<int>(std::round(area.y * scale.y));
+					if (w > 0 && h > 0 && drawImage(w, h)) {
+						const auto id = renderer.outputTextureId();
+						if (id) ImGui::Image(static_cast<ImTextureID>(id), area,
+							ImVec2(0, 1), ImVec2(1, 0));
+					}
+				}
+				ImGui::End();
+			}
+			renderer.prepareWindowForUi(size.width, size.height);
+			
 			imgui.endFrame();
 
 			if (!debugOutputEnabled) {

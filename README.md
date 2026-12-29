@@ -10,13 +10,14 @@ A cross-platform OpenGL renderer written in C++17. Mage began as a [LearnOpenGL]
 
 - Forward renderer with fixed render passes, sorted draw queues and frustum culling
 - Linear HDR pipeline with tone mapping, sRGB output and MSAA
-- Metallic-roughness PBR with GGX direct lighting and directional shadows
+- Metallic-roughness PBR with GGX direct lighting and texel-snapped directional shadows
 - Directional, point and spot lights
 - Image-based lighting with diffuse irradiance, GGX reflections and a BRDF lookup table
 - Static glTF 2.0 models with normal maps, alpha cutouts and parent-first node hierarchies
 - Skyboxes and alpha-blended transparency
 - A ResourceManager with typed generational handles, owned by Renderer
-- Dear ImGui diagnostics and debug drawing
+- Dear ImGui diagnostics and debug drawing, Runtime material editing
+- Single-image output to the window or a display-ready RGBA8 texture
 
 ## Getting Started
 
@@ -56,13 +57,21 @@ Press **F3** and choose **Scene**. Switching resets the camera. Both scenes load
 
 Use Diagnostics to adjust lighting, sky preview and exposure (disable both direct lights to isolate environment lighting), or **L** to toggle the flashlight in camera mode.
 
-To use your own sky, add a 2:1 Radiance HDR panorama at `assets/environments/workshop.hdr` and rebuild; otherwise, a fresh build uses a procedural one.
+### Editor controls
+
+Press **F3** and enable **Viewport window** for a resizable scene panel. Collapse it to pause scene draws. **Material editor** changes the selected sphere or model material. Every instance of a model shares its materials. Edits last until exit. **Shadows** starts off in the lab and on in the model scene. **Shadow box width** trades coverage for detail. **Far shadow test** moves the model scene and camera together by 100 units.
+
+### Renderer integration
+
+Between frames, use `renderer.resources().getMaterial(handle)` to copy a descriptor and `updateMaterial(handle, desc)` on the same manager to commit it. The copy keeps the base shader. Rejected updates leave the last valid state intact.
+
+Call `renderer.setTextureOutput(true)` before rendering and pass physical image dimensions to `onResize`. Use those dimensions for the camera aspect. Skip zero-area frames. Read `outputTextureId()` after a successful `endFrame()` and flip V in ImGui. Mage owns the texture. Reacquire the ID each frame. Call `prepareWindowForUi` with window framebuffer dimensions before submitting ImGui draw data. Disable texture output for direct window presentation.
 
 ## Limitations
 
 - No skeletal animation or morph targets.
-- Metallic and roughness are approximated with Phong shading.
-- One directional light casts shadows, within a fixed area around the world origin.
+- One viewport at a time. No picking or shadow cascades.
+- One directional shadow map follows the camera. Receivers outside its coverage are lit.
 - Transparent objects are sorted per object and do not cast shadows.
 - At most eight lights per frame.
 
