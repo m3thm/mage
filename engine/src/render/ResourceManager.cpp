@@ -1,4 +1,5 @@
 #include <mage/render/ResourceManager.h>
+#include <mage/core/Skinning.h>
 #include <mage/render/MaterialEdit.h>
 #include <mage/core/Log.h>
 #include <mage/render/ModelMaterial.h>
@@ -63,6 +64,11 @@ namespace mage {
         m_Meshes.clear();
 
         m_Initialized = false;
+    }
+
+    const std::vector<ModelSkin>* ResourceManager::modelSkins(ModelHandle h) const noexcept {
+        const auto* model = m_Models.get(h);
+        return model ? &model->skins : nullptr;
     }
 
     const std::vector<ModelNode>* ResourceManager::modelNodes(ModelHandle handle) const noexcept {
@@ -185,11 +191,14 @@ namespace mage {
         return shader;
     }
 
-    ShaderHandle ResourceManager::buildShader(const ShaderSources& sources, bool normalMapped, bool alphaTested) {
-        auto resource = normalMapped || alphaTested
-            ? ShaderProgram::fromSources(withFeatures(sources.vertex, normalMapped, alphaTested),
-                withFeatures(sources.fragment, normalMapped, alphaTested))
-            : ShaderProgram::fromSources(sources.vertex, sources.fragment);
+    ShaderHandle ResourceManager::buildShader(const ShaderSources& sources,
+        bool normalMapped, bool alphaTested, bool skin) {
+        auto vertex = withFeatures(sources.vertex, normalMapped, alphaTested);
+        if (skin) vertex.insert(vertex.find('\n') + 1, "#define MAGE_SKIN 1\n");
+        auto resource = ShaderProgram::fromSources(vertex,
+            withFeatures(sources.fragment, normalMapped, alphaTested));
+        if (skin && (!resource.isValid() ||
+            !resource.connectUniformBlock("JointData", 3, MaxJoints * sizeof(glm::mat4)))) return {};
 
         if (!resource.isValid()) {
             return {};
@@ -383,6 +392,15 @@ namespace mage {
             resource.desc.shader = selected;
         }
 
+        auto& family = it->second;
+        if (family.sources.vertex.find("#ifdef MAGE_SKIN") != std::string::npos) {
+            auto& handle = family.variants[key | 4u];
+            if (!m_Shaders.contains(handle))
+                handle = buildShader(family.sources, (key & 1u) != 0, (key & 2u) != 0, true);
+            if (!handle.valid()) return std::nullopt;
+            resource.skinnedShader = handle;
+        }
+
         const MaterialData packed = packMaterial(desc.params);
         if (!resource.parameters.allocate(sizeof(packed), UniformUsage::Static, &packed))
             return std::nullopt;
@@ -421,7 +439,7 @@ namespace mage {
             return {};
         }
 
-        if (!validateModelNodes(data.nodes, data.meshes.size())) {
+        if (!validSkins(data) || !validateModelNodes(data.nodes, data.meshes.size())) {
             Log::error("Invalid model hierarchy or transform");
             return {};
         }
@@ -549,6 +567,13 @@ namespace mage {
                     ? materialHandles[*sourcePrimitive.material]
                     : defaultMaterial;
 
+                const auto* prepared = m_Materials.get(material);
+                if (!sourcePrimitive.mesh.skin.empty() &&
+                    (!prepared || !m_Shaders.contains(prepared->skinnedShader))) {
+                    Log::error("Skinned model requires a skin-capable shader");
+                    return {};
+                }
+
                 const auto mesh = createMesh(sourcePrimitive.mesh);
 
                 if (!mesh.valid()) {
@@ -562,6 +587,7 @@ namespace mage {
         }
 
         model.nodes = data.nodes;
+        model.skins = data.skins;
 
         const ModelHandle handle = m_Models.add(std::move(model));
         cleanup.dismiss();

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mage/core/Skinning.h>
 #include <mage/core/Handle.h>
 #include <mage/render/ResourceManager.h>
 #include <mage/render/QueueExecutor.h>
@@ -101,7 +102,8 @@ namespace mage {
         bool submitModel(
             ModelHandle model,
             const glm::mat4& rootTransform = glm::mat4{ 1.0f },
-            std::uint32_t flags = RenderFlags::CastsShadow);
+            std::uint32_t flags = RenderFlags::CastsShadow,
+            const Pose* local = nullptr, bool showBounds = false);
 
         bool submitDebugLine(const glm::vec3& from, const glm::vec3& to, const glm::vec3& color);
         bool submitDebugBox(const AABB& bounds, const glm::vec3& color);
@@ -123,7 +125,16 @@ namespace mage {
         UniformBuffer m_LightUniforms;
 
         RenderView m_View;
-        std::vector<RenderItem> m_Items;
+        struct Submission : RenderItem {
+            Pose palette;
+            AABB bounds;
+            ShaderHandle program;
+        };
+        std::vector<Submission> m_Items;
+        UniformBuffer m_Joints;
+        ShaderProgram m_SkinShadow, m_SkinMask;
+        bool m_JointError = false;
+        bool bindPose(const Submission& item);
         std::vector<DrawCommand> m_OpaqueQueue;
         std::vector<DrawCommand> m_TransparentQueue;
         std::vector<DrawCommand> m_ShadowQueue;

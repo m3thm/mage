@@ -1,4 +1,5 @@
 #include <mage/assets/GltfLoader.h>
+#include <mage/core/Skinning.h>
 #include "GltfImage.h"
 #include "GltfTangents.h"
 
@@ -147,12 +148,9 @@ namespace {
             throwError(pathText, "required extension(s) not supported: " + names);
         }
 
-        if (data.skins_count != 0) {
-            throwError(
-                pathText,
-                "skinning is not supported (" + std::to_string(data.skins_count) + " skin(s) present)"
-            );
-        }
+        for (cgltf_size i = 0; i < data.skins_count; ++i)
+            if (!data.skins[i].joints_count || data.skins[i].joints_count > MaxJoints)
+                throwError(pathText, "invalid skin size");
 
         for (cgltf_size i = 0; i < data.buffer_views_count; ++i) {
             if (data.buffer_views[i].has_meshopt_compression) {
@@ -190,10 +188,31 @@ namespace {
                 traverseNode(*scene->nodes[i], glm::mat4{ 1.0f }, std::nullopt, states);
             }
 
+            for (const auto* s : pending) {
+                ModelSkin skin;
+                for (cgltf_size j = 0; j < s->joints_count; ++j) {
+                    auto it = nodeIds.find(s->joints[j]);
+                    if (it == nodeIds.end()) fail("joint outside selected scene");
+                    skin.joints.push_back(it->second);
+                }
+                skin.inverseBind.assign(s->joints_count, glm::mat4(1));
+                if (const auto* acc = s->inverse_bind_matrices) {
+                    if (acc->type != cgltf_type_mat4 || acc->component_type != cgltf_component_type_r_32f ||
+                        acc->count < s->joints_count || acc->normalized) fail("invalid inverse binds");
+                    auto values = unpackFloats(*acc, 16, "skin", "inverseBindMatrices");
+                    for (std::size_t j = 0; j < skin.joints.size(); ++j)
+                        skin.inverseBind[j] = fromColumnMajor(values.data() + 16 * j);
+                }
+                m_Model.skins.push_back(std::move(skin));
+            }
+            if (!validSkins(m_Model)) fail("invalid skinning data or joint index");
             return std::move(m_Model);
         }
 
     private:
+        std::unordered_map<const cgltf_node*, std::size_t> nodeIds;
+        std::vector<const cgltf_skin*> pending;
+
         [[noreturn]] void fail(const std::string& message) const {
             throwError(m_PathText, message);
         }
@@ -277,10 +296,6 @@ namespace {
                 fail(nodeContext(node) + ": node is referenced more than once in the scene hierarchy");
             }
 
-            if (node.skin != nullptr) {
-                fail(nodeContext(node) + ": skinning is not supported");
-            }
-
             if (node.has_mesh_gpu_instancing) {
                 fail(nodeContext(node) + ": EXT_mesh_gpu_instancing is not supported");
             }
@@ -317,6 +332,20 @@ namespace {
             std::optional<std::size_t> mesh;
             if (node.mesh) mesh = resolveMesh(*node.mesh);
             m_Model.nodes.push_back(ModelNode{ node.name ? node.name : "", parent, local, world, mesh });
+
+            nodeIds.emplace(&node, index);
+            auto& target = m_Model.nodes.back();
+            if (node.has_translation) target.translation = glm::vec3(node.translation[0],
+                node.translation[1], node.translation[2]);
+            if (node.has_rotation) target.rotation = glm::vec4(node.rotation[0],
+                node.rotation[1], node.rotation[2], node.rotation[3]);
+            if (node.has_scale) target.scale = glm::vec3(node.scale[0], node.scale[1], node.scale[2]);
+            if (node.skin) {
+                std::size_t id = 0;
+                while (id < pending.size() && pending[id] != node.skin) ++id;
+                if (id == pending.size()) pending.push_back(node.skin);
+                target.skin = id;
+            }
 
             for (cgltf_size i = 0; i < node.children_count; ++i) {
                 if (node.children[i] == nullptr) {
@@ -435,12 +464,18 @@ namespace {
             bool seenTangent = false;
             bool seenTexcoord0 = false;
 
+            const cgltf_accessor* joints = nullptr, * weights = nullptr;
+
             for (cgltf_size i = 0; i < primitive.attributes_count; ++i) {
                 const cgltf_attribute& attribute = primitive.attributes[i];
 
                 if (attribute.type == cgltf_attribute_type_joints ||
                     attribute.type == cgltf_attribute_type_weights) {
-                    fail(context + ": skinning attribute '" + safeName(attribute.name) + "' is not supported");
+                    auto& dst = attribute.type == cgltf_attribute_type_joints ? joints : weights;
+                    if (attribute.index != 0 || dst || !attribute.data)
+                        fail(context + ": extra or duplicate skin attributes");
+                    dst = attribute.data;
+                    continue;
                 }
 
                 bool* seen = nullptr;
@@ -537,6 +572,36 @@ namespace {
             const std::size_t vertexCountSize = static_cast<std::size_t>(vertexCount);
             MeshData meshData;
             meshData.vertices.resize(vertexCountSize);
+
+            if (joints || weights) {
+                auto integer = [](const cgltf_accessor* v) {
+                    return v->component_type == cgltf_component_type_r_8u ||
+                        v->component_type == cgltf_component_type_r_16u;
+                    };
+                if (!joints || !weights || joints->count != vertexCountSize ||
+                    weights->count != vertexCountSize || joints->type != cgltf_type_vec4 ||
+                    weights->type != cgltf_type_vec4 || joints->normalized || !integer(joints) ||
+                    !(integer(weights) ? weights->normalized :
+                        weights->component_type == cgltf_component_type_r_32f && !weights->normalized))
+                    fail(context + ": invalid joint/weight accessor");
+                auto ids = unpackFloats(*joints, 4, context, "JOINTS_0");
+                auto ws = unpackFloats(*weights, 4, context, "WEIGHTS_0");
+                meshData.skin.resize(vertexCountSize);
+                for (std::size_t i = 0; i < vertexCountSize; ++i) {
+                    auto& v = meshData.skin[i];
+                    float sum = 0;
+                    for (int k = 0; k < 4; ++k) {
+                        float w = ws[4 * i + k];
+                        if (!std::isfinite(w) || w < 0 || w>1 || ids[4 * i + k] >= MaxJoints)
+                            fail(context + ": invalid skin influence");
+                        v.joints[k] = static_cast<std::uint16_t>(ids[4 * i + k]);
+                        v.weights[k] = w;
+                        sum += w;
+                    }
+                    if (!(sum > 0)) fail(context + ": zero skin weights");
+                    for (float& w : v.weights) w /= sum;
+                }
+            }
 
             const std::vector<float> positions = unpackFloats(*position, 3, context, "POSITION");
 

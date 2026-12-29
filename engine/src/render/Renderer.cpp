@@ -69,6 +69,15 @@ namespace mage {
 #version 330 core
 
 layout(location = 0) in vec3 vertexPosition;
+#ifdef MAGE_SKIN
+layout(location=4) in uvec4 jointIds;
+layout(location=5) in vec4 weights;
+layout(std140) uniform JointData { mat4 joints[128]; };
+mat4 skinMatrix() {
+    return weights.x*joints[jointIds.x] + weights.y*joints[jointIds.y]
+         + weights.z*joints[jointIds.z] + weights.w*joints[jointIds.w];
+}
+#endif
 #ifdef ALPHA_TEST
 layout(location = 2) in vec2 vertexUV;
 out vec2 maskUV;
@@ -99,7 +108,11 @@ void main() {
 #ifdef ALPHA_TEST
     maskUV = vertexUV;
 #endif
-    gl_Position = lighting.shadowViewProjection * uModel * vec4(vertexPosition, 1.0);
+    vec4 point=vec4(vertexPosition,1.0);
+#ifdef MAGE_SKIN
+    point=vec4((skinMatrix()*point).xyz,1.0);
+#endif
+    gl_Position=lighting.shadowViewProjection*uModel*point;
 }
 )GLSL";
 
@@ -309,6 +322,27 @@ void main() {
                 m_MaskedShadowShader = std::move(program);
             }
 
+            static_assert(sizeof(glm::mat4) == 64);
+            if (!m_Joints.allocate(MaxJoints * sizeof(glm::mat4), UniformUsage::Dynamic)) {
+                shutdown(); return false;
+            }
+            for (bool mask : {false, true}) {
+                auto v = withFeatures(shadowVertexSource, false, mask);
+                v.insert(v.find("#version 330 core") + 17, "\n#define MAGE_SKIN 1\n");
+                auto& program = mask ? m_SkinMask : m_SkinShadow;
+                program = ShaderProgram::fromSources(v, withFeatures(shadowFragmentSource, false, mask));
+                if (!program.isValid() || !program.hasModelMatrix() ||
+                    !program.connectUniformBlock("LightData", LightBinding, sizeof(LightData)) ||
+                    !program.connectUniformBlock("JointData", 3, MaxJoints * sizeof(glm::mat4))) {
+                    shutdown(); return false;
+                }
+                if (mask) {
+                    program.activate();
+                    program.write("uBaseColorMap", static_cast<int>(slotIndex(TextureSlot::BaseColor)));
+                    ShaderProgram::deactivate();
+                }
+            }
+
             m_Passes.push_back(std::make_unique<ShadowPass>());
             m_ShadowPass = static_cast<ShadowPass*>(m_Passes.back().get());
 
@@ -368,6 +402,10 @@ void main() {
         m_DebugLines.shutdown();
         m_ShadowShader = ShaderProgram{};
         m_MaskedShadowShader = ShaderProgram{};
+
+        m_Joints.release();
+        m_SkinShadow = ShaderProgram{};
+        m_SkinMask = ShaderProgram{};
 
         m_ShadowLightIndex = -1;
         m_ShadowViewProjection = glm::mat4(1.0f);
@@ -461,7 +499,7 @@ void main() {
                 continue;
             }
 
-            const AABB worldBounds = mesh->getBounds().transformed(item.world);
+            const AABB& worldBounds = m_Items[i].bounds;
 
             if (!worldBounds.isValid()) {
                 Log::error("Failed to calculate world-space bounds");
@@ -487,7 +525,8 @@ void main() {
                     return false;
                 }
 
-                m_ShadowQueue.push_back({ *shadowKey, static_cast<std::uint32_t>(i) });
+                const auto key = *shadowKey | (std::uint64_t(mesh->skinned()) << 61);
+                m_ShadowQueue.push_back({ key,static_cast<std::uint32_t>(i) });
             }
 
             if (!frustum->mayIntersect(worldBounds)) {
@@ -507,11 +546,15 @@ void main() {
                     return false;
                 }
 
-                m_TransparentQueue.push_back({ *key, static_cast<std::uint32_t>(i) });
+                // Preserve all 28 depth bits, then group by skin path and material.
+                const auto sorted = ((*key >> 32) << 33) |
+                    (std::uint64_t(mesh->skinned()) << 32) | (*key & 0xffffffffULL);
+                m_TransparentQueue.push_back({ sorted,static_cast<std::uint32_t>(i) });
+                
                 continue;
             }
 
-            const auto key = makeOpaqueSortKey(material->desc.shader, item.material, item.mesh, viewDepth, masked);
+            const auto key = makeOpaqueSortKey(m_Items[i].program, item.material, item.mesh, viewDepth, masked);
 
             if (!key.has_value()) {
                 Log::error("Failed to construct opaque sort key");
@@ -541,6 +584,19 @@ void main() {
         return true;
     }
 
+    bool Renderer::bindPose(const Submission& item) {
+        if (item.palette.empty()) return true;
+        std::array<glm::mat4, MaxJoints> buffer;
+        buffer.fill(glm::mat4(1));
+        std::copy(item.palette.begin(), item.palette.end(), buffer.begin());
+        if (!m_Joints.upload(buffer.data(), sizeof(buffer))) {
+            m_JointError = true;
+            return false;
+        }
+        m_Joints.bindBase(3);
+        return true;
+    }
+
     void Renderer::executeShadowQueue(const std::vector<DrawCommand>& queue, gfx::GlState&, RendererStats& stats) {
         const ShaderProgram* active = nullptr;
         MeshHandle currentMesh{};
@@ -554,10 +610,13 @@ void main() {
             }
             const auto& desc = material->desc;
             const bool masked = desc.state.blend == BlendMode::AlphaTest;
-            const auto* program = masked ? &m_MaskedShadowShader : &m_ShadowShader;
+            if (!bindPose(m_Items[command.itemIndex])) return;
+            const auto* program = mesh->skinned() ? (masked ? &m_SkinMask : &m_SkinShadow)
+                : (masked ? &m_MaskedShadowShader : &m_ShadowShader);
             if (program != active) {
                 program->activate();
                 active = program;
+                currentMask = {};
                 ++stats.shaderBinds;
             }
             if (masked && currentMask != item.material) {
@@ -608,7 +667,10 @@ void main() {
                 continue;
             }
 
-            const auto* shader = m_Resources.m_Shaders.get(material->desc.shader);
+            const auto& submitted = m_Items[command.itemIndex];
+            if (!bindPose(submitted)) return;
+            const auto* shader = m_Resources.m_Shaders.get(submitted.program);
+            if (!shader) continue;
 
             // Validate per-object transformation data
             // before making resource binding changes.
@@ -633,10 +695,11 @@ void main() {
             }
 
             // Activate a program only when it changes.
-            if (material->desc.shader != currentShader) {
+            if (submitted.program != currentShader) {
                 shader->activate();
 
-                currentShader = material->desc.shader;
+                currentShader = submitted.program;
+                currentMaterial = {};
 
                 ++stats.shaderBinds;
             }
@@ -824,6 +887,7 @@ void main() {
         m_Stats = {};
         m_GlState.resetFrameStats();
         m_Items.clear();
+        m_JointError = false;
         m_Lights.clear();
         m_OpaqueQueue.clear();
         m_TransparentQueue.clear();
@@ -917,61 +981,67 @@ void main() {
     }
 
     bool Renderer::submit(const RenderItem& item) {
-        if (!m_FrameActive) {
+        if (!m_FrameActive || !isFiniteAffineTransform(item.world) ||
+            !m_Resources.isMaterialReady(item.material) ||
+            (item.joints == nullptr) != (item.jointCount == 0) || item.jointCount > MaxJoints)
             return false;
+        const auto* mesh = m_Resources.m_Meshes.get(item.mesh);
+        const auto* mat = m_Resources.m_Materials.get(item.material);
+        if (!mesh || !mat || (!mesh->skinned() && item.jointCount)) return false;
+        Submission s{};
+        static_cast<RenderItem&>(s) = item;
+        s.joints = nullptr;
+        s.jointCount = 0;
+        s.program = mesh->skinned() ? mat->skinnedShader : mat->desc.shader;
+        if (!m_Resources.m_Shaders.contains(s.program)) return false;
+        if (mesh->skinned()) {
+            if (item.joints) {
+                if (item.jointCount < mesh->boxes().size()) return false;
+                s.palette.assign(item.joints, item.joints + item.jointCount);
+                for (const auto& m : s.palette) if (!validJointMatrix(m)) return false;
+            }
+            else s.palette.assign(mesh->boxes().size(), glm::mat4(1));
+            s.bounds = posedBounds(mesh->boxes(), s.palette).transformed(item.world);
         }
-
-        if (!m_Resources.isAlive(item.mesh) || !m_Resources.isMaterialReady(item.material)) {
-            return false;
-        }
-
-        m_Items.push_back(item);
-
+        else s.bounds = mesh->getBounds().transformed(item.world);
+        if (!s.bounds.isValid()) return false;
+        m_Items.push_back(std::move(s));
         ++m_Stats.submittedItems;
-
         return true;
     }
 
-    bool Renderer::submitModel(ModelHandle modelHandle, const glm::mat4& rootTransform, std::uint32_t flags) {
-        if (!m_FrameActive) {
-            return false;
-        }
-
-        const auto* model = m_Resources.m_Models.get(modelHandle);
-
-        if (!model || !isFiniteAffineTransform(rootTransform)) {
-            return false;
-        }
-
-        // Validate the whole submission before appending any items.
-        for (const auto& node : model->nodes) {
-            if (!node.mesh) continue;
-            const glm::mat4 world = rootTransform * node.world;
-
-            if (*node.mesh >= model->meshes.size() || !isFiniteAffineTransform(world)) {
-                return false;
-            }
-
-            for (const auto& primitive : model->meshes[*node.mesh].primitives) {
-                if (!m_Resources.isAlive(primitive.mesh) || !m_Resources.isMaterialReady(primitive.material)) {
-                    return false;
+    bool Renderer::submitModel(ModelHandle handle, const glm::mat4& root,
+        std::uint32_t flags, const Pose* local, bool showBounds) {
+        if (!m_FrameActive || !isFiniteAffineTransform(root)) return false;
+        const auto* model = m_Resources.m_Models.get(handle);
+        if (!model) return false;
+        const auto pose = evaluatePose(model->nodes, model->skins, local);
+        if (!pose) return false;
+        const auto first = m_Items.size();
+        const auto previous = m_Stats.submittedItems;
+        auto rollback = makeScopeExit([&]() noexcept {
+            m_Items.resize(first);
+            m_Stats.submittedItems = previous;
+            });
+        for (std::size_t i = 0; i < model->nodes.size(); ++i) {
+            const auto& n = model->nodes[i];
+            if (!n.mesh) continue;
+            if (*n.mesh >= model->meshes.size()) return false;
+            const auto world = n.skin ? root : root * pose->world[i];
+            for (const auto& part : model->meshes[*n.mesh].primitives) {
+                RenderItem item{ part.mesh,part.material,world,flags };
+                if (n.skin) {
+                    const auto& palette = pose->palettes[*n.skin];
+                    item.joints = palette.data();
+                    item.jointCount = static_cast<std::uint32_t>(palette.size());
                 }
+                if (!submit(item)) return false;
             }
         }
-
-        for (const auto& node : model->nodes) {
-            if (!node.mesh) continue;
-            const glm::mat4 world = rootTransform * node.world;
-
-            for (const auto& primitive : model->meshes[*node.mesh].primitives) {
-                const RenderItem item{ primitive.mesh, primitive.material, world, flags };
-
-                if (!submit(item)) {
-                    return false;
-                }
-            }
-        }
-
+        rollback.dismiss();
+        if (showBounds)
+            for (auto i = first; i < m_Items.size(); ++i)
+                submitDebugBox(m_Items[i].bounds, glm::vec3(0, 1, 0));
         return true;
     }
 
@@ -1062,7 +1132,7 @@ void main() {
         };
 
         for (const auto& pass : m_Passes) {
-            if (!pass->execute(context)) {
+            if (!pass->execute(context) || m_JointError) {
                 return false;
             }
         }

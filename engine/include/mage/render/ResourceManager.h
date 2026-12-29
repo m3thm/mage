@@ -75,6 +75,7 @@ namespace mage {
         // The model owns the primitive handles. Never destroy them independently.
         // Null indicates a stale handle or an invalid mesh index.
         const std::vector<ModelNode>* modelNodes(ModelHandle model) const noexcept;
+        const std::vector<ModelSkin>* modelSkins(ModelHandle model) const noexcept;
         const std::vector<ModelPrimitiveResource>* meshPrimitives(
             ModelHandle model, std::size_t meshIndex) const noexcept;
 
@@ -87,6 +88,7 @@ namespace mage {
         struct ModelResource {
             std::vector<ModelMeshResource> meshes;
             std::vector<ModelNode> nodes;
+            std::vector<ModelSkin> skins;
             std::vector<TextureHandle> ownedTextures;
             std::vector<MeshHandle> ownedMeshes;
             std::vector<MaterialHandle> ownedMaterials;
@@ -100,10 +102,10 @@ namespace mage {
         struct ShaderFamily {
             ShaderSources sources;
             // Index = HAS_NORMAL_MAP | (ALPHA_TEST << 1). Slot zero is the base program.
-            std::array<ShaderHandle, 4> variants{};
+            std::array<ShaderHandle, 8> variants{};
         };
 
-        ShaderHandle buildShader(const ShaderSources& sources, bool normalMapped, bool alphaTested = false);
+        ShaderHandle buildShader(const ShaderSources& sources, bool normalMapped, bool alphaTested = false, bool skin = false);
         ResourcePool<ShaderProgram, ShaderTag> m_Shaders;
         // Base shader slots own their cached variants until destroy/shutdown.
         std::unordered_map<std::uint32_t, ShaderFamily> m_ShaderFamilies;

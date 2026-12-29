@@ -59,6 +59,7 @@ namespace {
     void generateFlatNormals(MeshData& mesh) {
         std::vector<Vertex> flat;
         flat.reserve(mesh.indices.size());
+        std::vector<VertexSkin> split;
         for (std::size_t i = 0; i < mesh.indices.size(); i += 3) {
             const auto area = areaVector(mesh.vertices[mesh.indices[i]],
                 mesh.vertices[mesh.indices[i + 1]], mesh.vertices[mesh.indices[i + 2]]);
@@ -68,11 +69,13 @@ namespace {
             const glm::vec3 normal(glm::normalize(area));
             for (std::size_t j = i; j < i + 3; ++j) {
                 flat.push_back(mesh.vertices[mesh.indices[j]]);
+                if (!mesh.skin.empty()) split.push_back(mesh.skin[mesh.indices[j]]);
                 flat.back().normal = normal;
                 mesh.indices[j] = static_cast<std::uint32_t>(j);
             }
         }
         mesh.vertices = std::move(flat);
+        mesh.skin = std::move(split);
     }
 
     bool generateTangents(MeshData& mesh) {
@@ -107,6 +110,7 @@ namespace {
         using Key = std::tuple<std::uint32_t, float, float, float, float>;
         std::map<Key, std::uint32_t> lookup;
         std::vector<Vertex> vertices;
+        std::vector<VertexSkin> split;
         std::vector<std::uint32_t> indices;
         indices.reserve(count);
         for (std::size_t i = 0; i < count; ++i) {
@@ -121,11 +125,13 @@ namespace {
                 static_cast<std::uint32_t>(vertices.size()));
             if (entry.second) {
                 vertices.push_back(mesh.vertices[index]);
+                if (!mesh.skin.empty()) split.push_back(mesh.skin[index]);
                 vertices.back().tangent = t;
             }
             indices.push_back(entry.first->second);
         }
         mesh.vertices = std::move(vertices);
+        mesh.skin = std::move(split);
         mesh.indices = std::move(indices);
         return true;
     }
