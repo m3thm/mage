@@ -49,12 +49,14 @@ namespace {
 
 	struct Scene {
 		bool viewport = false;
-		bool debugLine = false;
 		bool farTest = false;
-		bool shadows[2] = { false, true };
+		bool shadows[3] = { false,true,true };
+		mage::ModelHandle wizard{};
+		float head = 25, chest = 8, right = 28, elbow = 40, left = -20;
+		bool boxes = false;
 		float boxSize = 24.0f;
-		std::vector<Choice> choices[2];
-		int selected[2] = { 0, 0 };
+		std::vector<Choice> choices[3];
+		int selected[3] = {};
 		bool rejected = false;
 		int selection = 0;
 		mage::ModelHandle floor{}, helmet{}, vase{};
@@ -186,8 +188,8 @@ namespace {
 			scene.choices[0].push_back({ "Row " + std::to_string(i / 5 + 1) +
 				", column " + std::to_string(i % 5 + 1), scene.spheres[i].material });
 		}
-		auto& list = scene.choices[1];
-		const auto append = [&](mage::ModelHandle model, const char* name) {
+		const auto append = [&](mage::ModelHandle model, const char* name, int id = 1) {
+			auto& list = scene.choices[id];
 			const auto* nodes = rm.modelNodes(model);
 			if (!nodes) return;
 			for (const auto& node : *nodes) {
@@ -206,6 +208,8 @@ namespace {
 		append(scene.floor, "Floor");
 		append(scene.helmet, "Helmet");
 		append(scene.vase, "Vase / flowers");
+		append(scene.floor, "Floor", 2);
+		append(scene.wizard, "Mage", 2);
 	}
 
 	void editMaterial(Scene& scene, mage::ResourceManager& rm) {
@@ -247,7 +251,7 @@ namespace {
 		changed |= ImGui::SliderFloat("Alpha cutoff", &p.alphaCutoff, 0, 1, "%.3f", clamp);
 		if (changed) scene.rejected = !rm.updateMaterial(handle, *copy);
 		if (scene.rejected) ImGui::TextDisabled("Edit rejected. Previous values retained.");
-		if (scene.selection == 1) ImGui::TextWrapped("All instances share this material.");
+		if (scene.selection != 0) ImGui::TextWrapped("All instances share this material.");
 	}
 
 	bool submitScene(const Scene& scene, const mage::RenderView& view, mage::Renderer& renderer) {
@@ -278,20 +282,43 @@ namespace {
 				const auto world = glm::scale(glm::translate(glm::mat4(1.0f),
 					position + modelOffset(scene)),
 					glm::vec3(scale));
-				if (!renderer.submitModel(model, world, mage::RenderFlags::CastsShadow)) {
-					allAccepted = false;
-				}
+					if (!renderer.submitModel(model, world, mage::RenderFlags::CastsShadow)) {
+						allAccepted = false;
+					}
 				};
-			place(scene.floor, glm::vec3(0.0f), 1.0f);
-			place(scene.helmet, glm::vec3(-0.64f, 0.72936f, 0.0f), 0.5f);
-			place(scene.vase, glm::vec3(0.68f, 0.0f, 0.0f), 6.0f);
+			place(scene.floor, glm::vec3(0), 1);
+			if (scene.selection == 1) {
+				place(scene.helmet, glm::vec3(-0.64f, 0.72936f, 0), 0.5f);
+				place(scene.vase, glm::vec3(0.68f, 0, 0), 6);
+			}
+			else {
+				const auto* nodes = renderer.resources().modelNodes(scene.wizard);
+				if (!nodes) allAccepted = false;
+				else {
+					mage::Pose local;
+					for (const auto& n : *nodes) {
+						auto m = n.local;
+						const auto turn = [&](float angle, glm::vec3 axis) {
+							auto pivot = m[3];
+							m = glm::rotate(glm::mat4(1), glm::radians(angle), axis) * m;
+							m[3] = pivot;
+							};
+						if (n.name == "head") turn(scene.head, { 0,1,0 });
+						if (n.name == "chest") turn(scene.chest, { 1,0,0 });
+						if (n.name == "upperarm.r") turn(-scene.right, { 0,0,1 });
+						if (n.name == "upperarm.l") turn(scene.left, { 0,0,1 });
+						if (n.name == "lowerarm.r") turn(scene.elbow, { 0,0,1 });
+						local.push_back(m);
+					}
+					for (int i = 0; i < 2; ++i) {
+						auto root = glm::translate(glm::mat4(1), glm::vec3(i ? 1.28f : -1.28f, 0, 0));
+						if (!renderer.submitModel(scene.wizard, root, mage::RenderFlags::CastsShadow,
+							i ? &local : nullptr, scene.boxes)) allAccepted = false;
+					}
+				}
+			}
 		}
 
-		if (scene.debugLine) {
-			const auto o = modelOffset(scene);
-			if (!renderer.submitDebugLine(o + glm::vec3(-1, 1, 0),
-				o + glm::vec3(1, 1, 0), glm::vec3(0, 1, 0))) allAccepted = false;
-		}
 		const bool completed = renderer.endFrame();
 
 		return allAccepted && completed;
@@ -338,10 +365,20 @@ namespace {
 		ImGui::Text("Binds: shader %zu | material %zu | mesh %zu",
 			stats.shaderBinds, stats.materialBinds, stats.meshBinds);
 
-		const char* const choices[] = { "Material lab", "Model scene" };
-		if (ImGui::Combo("Scene", &scene.selection, choices, 2)) scene.rejected = false;
+		const char* const choices[] = { "Material lab","Model Showcase","Skinning Lab" };
+		if (ImGui::Combo("Scene", &scene.selection, choices, 3)) scene.rejected = false;
+		if (scene.selection == 2) {
+			ImGui::TextDisabled("Left: rest | Right: manual pose");
+			ImGui::SliderFloat("Head", &scene.head, -60, 60);
+			ImGui::SliderFloat("Torso", &scene.chest, -30, 30);
+			ImGui::SliderFloat("Right arm", &scene.right, -90, 90);
+			ImGui::SliderFloat("Right elbow", &scene.elbow, 0, 110);
+			ImGui::SliderFloat("Left arm", &scene.left, -90, 90);
+			if (ImGui::Button("Reset pose"))
+				scene.head = scene.chest = scene.right = scene.elbow = scene.left = 0;
+			ImGui::Checkbox("Posed bounds", &scene.boxes);
+		}
 		ImGui::Checkbox("Viewport window", &scene.viewport);
-		ImGui::Checkbox("Debug line", &scene.debugLine);
 		if (scene.selection == 1) ImGui::Checkbox("Far shadow test", &scene.farTest);
 		ImGui::Checkbox("Shadows", &scene.shadows[scene.selection]);
 		ImGui::SliderFloat("Shadow box width", &scene.boxSize, 1, 64, "%.1f",
@@ -495,6 +532,12 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 		scene.floor = renderer.resources().createModel(GltfLoader::load(modelDir / "floor" / "floor.gltf"), shader);
 		scene.helmet = renderer.resources().createModel(GltfLoader::load(modelDir / "SciFiHelmet.glb"), shader);
 		scene.vase = renderer.resources().createModel(GltfLoader::load(modelDir / "GlassVaseFlowers_single.glb"), shader);
+		scene.wizard = renderer.resources().createModel(
+			GltfLoader::load(modelDir / "Mage.glb"), shader);
+		if (!scene.wizard.valid()) {
+			Log::error("Mage upload failed");
+			return -1;
+		}
 	}
 	catch (const std::exception& e) {
 		Log::error("Model scene load failed: ", e.what());
@@ -631,6 +674,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 					const bool models = scene.selection == 1;
 					camera = Camera(models ? modelOffset(scene) + glm::vec3(0.0f, 1.55f, 3.45f)
 						: glm::vec3(0.0f, 0.8f, 5.5f));
+					if (scene.selection == 2) camera = Camera(glm::vec3(0, 1.2f, 5.4f));
 					if (models) {
 						camera.setRotation(glm::angleAxis(glm::radians(-14.0f),
 							glm::vec3(1.0f, 0.0f, 0.0f)));

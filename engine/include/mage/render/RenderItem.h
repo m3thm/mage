@@ -14,8 +14,9 @@ namespace mage {
         MaterialHandle material{};
 
         glm::mat4 world{ 1.0f };
-
         std::uint32_t flags = 0;
+        const glm::mat4* joints = nullptr;
+        std::uint32_t jointCount = 0;
     };
 
 }

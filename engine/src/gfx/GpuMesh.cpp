@@ -1,4 +1,5 @@
 #include <mage/gfx/GpuMesh.h>
+#include <mage/core/Skinning.h>
 #include <mage/core/Log.h>
 
 #include <glad/glad.h>
@@ -63,6 +64,12 @@ namespace mage {
         }
 
         m_Submeshes = data.submeshes;
+
+        if (!data.skin.empty()) {
+            if (!validStream(data, MaxJoints)) return;
+            m_Boxes = jointBounds(data);
+        }
+
         m_Bounds = data.bounds;
 
         if (glGetError() != GL_NO_ERROR) {
@@ -124,7 +131,20 @@ namespace mage {
             glEnableVertexAttribArray(attribute.location);
         }
 
+        if (!data.skin.empty()) {
+            glGenBuffers(1, &m_SkinBuffer);
+            if (!m_SkinBuffer) { glBindVertexArray(0); release(); return; }
+            glBindBuffer(GL_ARRAY_BUFFER, m_SkinBuffer);
+            glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(data.skin.size() * sizeof(VertexSkin)),
+                data.skin.data(), GL_STATIC_DRAW);
+            glVertexAttribIPointer(4, 4, GL_UNSIGNED_SHORT, sizeof(VertexSkin), nullptr);
+            glEnableVertexAttribArray(4);
+            glVertexAttribPointer(5, 4, GL_FLOAT, GL_FALSE, sizeof(VertexSkin),
+                reinterpret_cast<const void*>(offsetof(VertexSkin, weights)));
+            glEnableVertexAttribArray(5);
+        }
         glBindVertexArray(0);
+
         glBindBuffer(GL_ARRAY_BUFFER, 0);
 
         if (glGetError() != GL_NO_ERROR) {
@@ -146,6 +166,9 @@ namespace mage {
         }
 
         m_VertexArray = 0;
+        if (m_SkinBuffer) glDeleteBuffers(1, &m_SkinBuffer);
+        m_SkinBuffer = 0;
+        m_Boxes.clear();
         m_VertexBuffer = 0;
         m_IndexBuffer = 0;
 
@@ -159,6 +182,8 @@ namespace mage {
 
     void GpuMesh::takeOwnership(GpuMesh& other) noexcept {
         m_VertexArray = std::exchange(other.m_VertexArray, 0u);
+        m_SkinBuffer = std::exchange(other.m_SkinBuffer, 0u);
+        m_Boxes.swap(other.m_Boxes);
         m_VertexBuffer = std::exchange(other.m_VertexBuffer, 0u);
         m_IndexBuffer = std::exchange(other.m_IndexBuffer, 0u);
 

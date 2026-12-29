@@ -79,12 +79,21 @@ namespace mage {
         std::vector<ModelPrimitive> primitives;
     };
 
+    struct ModelSkin {
+        std::vector<std::size_t> joints;
+        std::vector<glm::mat4> inverseBind;
+    };
+
     struct ModelNode {
         std::string name;
         std::optional<std::size_t> parent;
         glm::mat4 local{ 1.0f };
         glm::mat4 world{ 1.0f };
         std::optional<std::size_t> mesh;
+        std::optional<std::size_t> skin{};
+        std::optional<glm::vec3> translation{};
+        std::optional<glm::vec4> rotation{}; // glTF xyzw
+        std::optional<glm::vec3> scale{};
     };
 
     inline bool validateModelNodes(const std::vector<ModelNode>& nodes,
@@ -120,6 +129,7 @@ namespace mage {
         std::vector<ModelMaterial> materials;
         std::vector<ModelImage> images;
         std::vector<ModelTexture> textures;
+        std::vector<ModelSkin> skins;
     };
 
 }

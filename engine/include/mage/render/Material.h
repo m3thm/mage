@@ -53,5 +53,6 @@ namespace mage {
         MaterialDesc desc;
         UniformBuffer parameters;
         MaterialDesc source{}; // Original base shader and unexpanded texture handles.
+        ShaderHandle skinnedShader{};
     };
 }

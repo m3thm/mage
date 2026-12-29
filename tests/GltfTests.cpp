@@ -107,6 +107,13 @@ namespace {
 
     class GltfBuilder {
     public:
+        std::size_t addJoints(std::uint8_t id) {
+            const std::uint8_t bytes[12] = { id,0,0,0,id,0,0,0,id,0,0,0 };
+            const auto view = addView(bytes, sizeof(bytes));
+            m_Accessors.push_back(Accessor{ view,5121,3,"VEC4",false,"" });
+            return m_Accessors.size() - 1;
+        }
+
         explicit GltfBuilder(std::filesystem::path basePath)
             : m_BasePath(std::move(basePath)),
               m_BinName(m_BasePath.filename().string() + ".bin") {
@@ -1017,22 +1024,41 @@ namespace {
             );
         }
 
-        {
-            GltfBuilder builder(root / "reject_skinning");
-            std::size_t position = 0;
-            std::size_t normal = 0;
-            addTriangle(builder, position, normal);
-
-            const auto path = builder.write(onePrimitiveScene(
-                basicPrimitive(position, normal),
-                R"(,"skins":[{"joints":[0]}])"
-            ));
-            test.throwsContaining(
-                [&path] { (void)GltfLoader::load(path); },
-                "skinning",
-                "Rejects skinned assets"
-            );
-        }
+        const auto loadSkin = [&](int count, int id, float weight, bool extra, bool missing) {
+            GltfBuilder b(root / "skin");
+            std::size_t pos = 0, norm = 0;
+            addTriangle(b, pos, norm);
+            b.addJoints(static_cast<std::uint8_t>(id));
+            b.addVec4({ weight,0,0,0,weight,0,0,0,weight,0,0,0 });
+            std::string attrs = R"("POSITION":0,"NORMAL":1,"JOINTS_0":2)";
+            if (!missing) attrs += R"(,"WEIGHTS_0":3)";
+            if (extra) attrs += R"(,"JOINTS_1":2,"WEIGHTS_1":3)";
+            std::string ids, nodes = R"({"mesh":0,"skin":0})";
+            for (int j = 1; j <= count; ++j) {
+                ids += (j == 1 ? "" : ",") + std::to_string(j);
+                nodes += ",{}";
+            }
+            auto doc = std::string(R"("meshes":[{"primitives":[{"attributes":{)") + attrs +
+                R"(}}]}],"nodes":[)" + nodes + R"(],"skins":[{"joints":[)" + ids +
+                R"(]}],"scenes":[{"nodes":[0,)" + ids + "]}]," + R"("scene":0)";
+            return GltfLoader::load(b.write(doc));
+            };
+        auto ok = loadSkin(1, 0, 0.25f, false, false);
+        test.expect(ok.skins.size() == 1 && ok.skins[0].joints[0] == 1 &&
+            ok.meshes[0].primitives[0].mesh.skin.at(0).weights[0] == 1,
+            "Skin remapping and weight normalization");
+        const auto rejectSkin = [&](int count, int id, float w, bool extra, bool missing, const char* name) {
+            test.throwsContaining([&] {loadSkin(count, id, w, extra, missing); }, "", name);
+            };
+        rejectSkin(129, 0, 1, false, false, "129 joints");
+        rejectSkin(1, 1, 1, false, false, "bad joint");
+        rejectSkin(1, 0, 0, false, false, "zero sum");
+        rejectSkin(1, 0, -1, false, false, "negative weight");
+        rejectSkin(1, 0, 1.2f, false, false, "weight above one");
+        rejectSkin(1, 0, std::numeric_limits<float>::quiet_NaN(), false, false, "NaN");
+        rejectSkin(1, 0, std::numeric_limits<float>::infinity(), false, false, "infinity");
+        rejectSkin(1, 0, 1, true, false, "second set");
+        rejectSkin(1, 0, 1, false, true, "missing weights");
     }
 
     void testAnimationIgnored(const std::filesystem::path& root, TestRunner& test) {
