@@ -47,19 +47,19 @@ WASD to move, mouse to look, scroll to zoom, **F3** for the diagnostics panel, *
 
 ## Sandbox scenes
 
-Press **F3** and choose **Scene**. All three scenes load at startup. Switching resets the camera.
+Press F3 and pick a Scene (all load at startup; switching resets the camera):
 
-- **Material lab** shows 25 spheres with a shared mesh, with roughness increasing left to right and metallic increasing top to bottom.
+- Material Lab: 25 spheres sharing a mesh—roughness increases left-to-right, metallic top-to-bottom.
+- Model Showcase: Sci-fi helmet and vase on a tiled floor demonstrating leaf cutouts, blended glass, and normal mapping.
+- Skinning Lab: Two characters sharing materials. The left uses the rest pose; rotate the right's head, torso, arms, or elbow, toggle Posed bounds for culling boxes, or click Reset pose.
 
-- **Model Showcase** displays a sci-fi helmet and vase on a tiled floor. Look for leaf cutouts, blended glass and normal mapping.
-
-- **Skinning Lab** draws two copies of one KayKit Mage. The left uses the rest pose. Rotate the head, torso, arms or elbow of the right Mage. Enable **Posed bounds** to see the camera and shadow culling boxes. **Reset pose** restores the authored transforms. Materials are shared across both copies. Keep the assets/models directory beside the executable.
-
-Use Diagnostics to adjust lighting, sky preview and exposure (disable both direct lights to isolate environment lighting), or **L** to toggle the flashlight in camera mode.
+Use Diagnostics to tweak lighting, sky preview, and exposure (disable direct lights to isolate IBL), or press L for the flashlight in camera mode.
 
 ### Editor controls
 
-Press **F3** and enable **Viewport window** for a resizable scene panel. Collapse it to pause scene draws. **Material editor** changes the selected sphere or model material. Every instance of a model shares its materials. Edits last until exit. **Shadows** starts off in the lab and on in the model scene. **Shadow box width** trades coverage for detail. **Far shadow test** moves the model scene and camera together by 100 units.
+- Viewport window: Resizable scene panel under F3; collapse it to pause drawing.
+- Material editor: Modifies materials per model/sphere until exit (changes are shared across instances).
+- Shadows: Off by default in Material Lab, on in Model Showcase. Adjust Shadow box width to trade coverage for detail, or use Far shadow test to shift the scene and camera by 100 units.
 
 ## Limitations
 
