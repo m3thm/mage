@@ -49,7 +49,6 @@ namespace {
 
 	struct Scene {
 		bool viewport = false;
-		bool debugLine = false;
 		bool farTest = false;
 		bool shadows[3] = { false,true,true };
 		mage::ModelHandle wizard{};
@@ -320,11 +319,6 @@ namespace {
 			}
 		}
 
-		if (scene.debugLine) {
-			const auto o = modelOffset(scene);
-			if (!renderer.submitDebugLine(o + glm::vec3(-1, 1, 0),
-				o + glm::vec3(1, 1, 0), glm::vec3(0, 1, 0))) allAccepted = false;
-		}
 		const bool completed = renderer.endFrame();
 
 		return allAccepted && completed;
@@ -385,7 +379,6 @@ namespace {
 			ImGui::Checkbox("Posed bounds", &scene.boxes);
 		}
 		ImGui::Checkbox("Viewport window", &scene.viewport);
-		ImGui::Checkbox("Debug line", &scene.debugLine);
 		if (scene.selection == 1) ImGui::Checkbox("Far shadow test", &scene.farTest);
 		ImGui::Checkbox("Shadows", &scene.shadows[scene.selection]);
 		ImGui::SliderFloat("Shadow box width", &scene.boxSize, 1, 64, "%.1f",
