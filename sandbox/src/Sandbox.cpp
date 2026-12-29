@@ -391,7 +391,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	const auto modelDir = root / "assets" / "models";
 	try {
 		scene.floor = renderer.resources().createModel(GltfLoader::load(modelDir / "floor" / "floor.gltf"), shader);
-		scene.helmet = renderer.resources().createModel(GltfLoader::load(modelDir / "DamagedHelmet.glb"), shader);
+		scene.helmet = renderer.resources().createModel(GltfLoader::load(modelDir / "SciFiHelmet.glb"), shader);
 		scene.vase = renderer.resources().createModel(GltfLoader::load(modelDir / "GlassVaseFlowers_single.glb"), shader);
 	}
 	catch (const std::exception& e) {

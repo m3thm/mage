@@ -91,7 +91,7 @@ jobs:
             test ! -e "$runtime/shaders/$shader"
           done
 
-          for asset in DamagedHelmet.glb GlassVaseFlowers_single.glb floor/floor.gltf floor/floor.bin floor/textures/{base,normal,orm}.png; do
+          for asset in SciFiHelmet.glb GlassVaseFlowers_single.glb floor/floor.gltf floor/floor.bin floor/textures/{base,normal,orm}.png; do
             test -s "$runtime/assets/models/$asset"
           done
           test ! -e "$runtime/assets/models/crystal_cluster.gltf"

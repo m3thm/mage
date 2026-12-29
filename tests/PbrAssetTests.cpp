@@ -15,7 +15,7 @@ int main(int argc, char** argv) {
     try {
         require(argc == 2, "Expected model directory");
         const std::filesystem::path dir(argv[1]);
-        const auto helmet = GltfLoader::load(dir / "DamagedHelmet.glb");
+        const auto helmet = GltfLoader::load(dir / "SciFiHelmet.glb");
         const auto& h = helmet.materials.at(0);
         require(h.normalTexture && h.normalTexture->encoding == TextureEncoding::Linear &&
             h.baseColorTexture && h.baseColorTexture->encoding == TextureEncoding::SRGB &&
