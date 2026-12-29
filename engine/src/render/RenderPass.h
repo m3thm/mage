@@ -33,6 +33,7 @@ namespace mage {
         const GpuTexture& brdfLut;
         bool wireframe;
         bool shadowsEnabled;
+        const gfx::Framebuffer* output = nullptr;
     };
 
     class RenderPass {

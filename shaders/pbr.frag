@@ -99,6 +99,8 @@ vec3 surfaceResponse(vec3 L, vec3 N, vec3 V, vec3 baseColor, vec2 mr) {
 }
 
 float shadowVisibility(vec3 position, vec3 normal, vec3 towardLight) {
+    vec4 receiver = lighting.shadowViewProjection * vec4(position, 1.0);
+    if (any(greaterThan(abs(receiver.xyz), vec3(receiver.w)))) return 1.0;
     float normalBias = lighting.shadowParameters.y;
 
     vec4 lightSpace = lighting.shadowViewProjection * vec4(position + normal * normalBias, 1.0);
@@ -120,10 +122,12 @@ float shadowVisibility(vec3 position, vec3 normal, vec3 towardLight) {
 
     for (int x = -1; x <= 1; ++x) {
         for (int y = -1; y <= 1; ++y) {
-            float nearestDepth = texture(
-                uShadowMap,
-                coordinates.xy + vec2(float(x), float(y)) * texelSize
-            ).r;
+            vec2 uv = coordinates.xy + vec2(float(x), float(y)) * texelSize;
+            if (any(lessThan(uv, vec2(0.0))) || any(greaterThanEqual(uv, vec2(1.0)))) {
+                visibility += 1.0;
+                continue;
+            }
+            float nearestDepth = texture(uShadowMap, uv).r;
 
             visibility += comparisonDepth <= nearestDepth ? 1.0 : 0.0;
         }

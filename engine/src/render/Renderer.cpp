@@ -5,6 +5,8 @@
 #include <mage/core/Frustum.h>
 #include <mage/core/Color.h>
 #include <mage/gfx/EnvironmentBaker.h>
+#include <mage/gfx/FrameCommands.h>
+#include <mage/render/ShadowMatrix.h>
 
 #include "RenderPass.h"
 #include "RenderPasses.h"
@@ -61,9 +63,6 @@ namespace mage {
             };
         }
 
-        constexpr float directionalShadowHalfExtent = 12.0f;
-        constexpr float directionalShadowDistance = 32.0f;
-        constexpr float directionalShadowNear = 1.0f;
         constexpr float directionalShadowFar = 64.0f;
 
         constexpr const char* shadowVertexSource = R"GLSL(
@@ -354,6 +353,8 @@ void main() {
         m_TransparentQueue.clear();
         m_SkyboxCubemap = {};
         m_FrameActive = false;
+        m_Output.release();
+        m_TextureOutput = false;
 
         for (const auto& pass : m_Passes) {
             pass->shutdown();
@@ -409,28 +410,11 @@ void main() {
         }
 
         const Light& light = m_Lights[static_cast<std::size_t>(m_ShadowLightIndex)];
-        const glm::vec3 focus(0.0f);
-        const glm::vec3 toLight = -light.rayDirection;
-
-        glm::vec3 up(0.0f, 1.0f, 0.0f);
-
-        if (std::abs(glm::dot(toLight, up)) > 0.99f) {
-            up = glm::vec3(0.0f, 0.0f, 1.0f);
-        }
-
-        const glm::mat4 lightView = glm::lookAt(focus + toLight * directionalShadowDistance, focus, up);
-
-        const glm::mat4 lightProjection = glm::ortho(
-            -directionalShadowHalfExtent,
-            directionalShadowHalfExtent,
-            -directionalShadowHalfExtent,
-            directionalShadowHalfExtent,
-            directionalShadowNear,
-            directionalShadowFar
-        );
-
-        m_ShadowViewProjection = lightProjection * lightView;
-
+        const auto matrix = directionalShadowMatrix(m_View.position, m_View.view,
+            light.rayDirection, m_ShadowSettings.boxSize,
+            m_ShadowPass->shadowMap().getWidth());
+        if (!matrix) return false;
+        m_ShadowViewProjection = *matrix;
         return true;
     }
 
@@ -732,24 +716,34 @@ void main() {
         state.setAlphaToCoverage(false);
     }
 
+    bool Renderer::setTextureOutput(bool enabled) {
+        if (!m_Initialized || m_FrameActive) return false;
+        if (enabled != m_TextureOutput) {
+            m_Output.release();
+            m_TextureOutput = enabled;
+        }
+        return true;
+    }
+
     void Renderer::onResize(int width, int height) {
-        if (m_FrameActive) {
-            assert(!m_FrameActive);
-            return;
-        }
-
-        if (width == m_Width && height == m_Height) {
-            return;
-        }
-
+        if (m_FrameActive || width < 0 || height < 0) return;
+        if (width == m_Width && height == m_Height &&
+            (!m_Initialized || hasValidTargets())) return;
+        m_Output.release();
         m_Width = width;
         m_Height = height;
+        if (m_Initialized) recreateTargets(width, height);
+    }
 
-        if (!m_Initialized) {
-            return;
+    void Renderer::prepareWindowForUi(int width, int height) {
+        if (!m_Initialized || m_FrameActive || width <= 0 || height <= 0) return;
+        gfx::Framebuffer::bindDefault();
+        if (m_TextureOutput) {
+            gfx::clearFrame(m_GlState, width, height, 0.045f, 0.05f, 0.06f, 1.0f);
         }
-
-        recreateTargets(width, height);
+        else {
+            gfx::setViewport(width, height);
+        }
     }
 
     void Renderer::setWireframe(bool enabled) noexcept {
@@ -781,10 +775,10 @@ void main() {
     }
 
     bool Renderer::setShadowSettings(const ShadowSettings& settings) {
-        if (!std::isfinite(settings.depthBias) || settings.depthBias < 0.0f ||
+        if (m_FrameActive || !validShadowSize(settings.boxSize) ||
+            !std::isfinite(settings.depthBias) || settings.depthBias < 0.0f ||
             !std::isfinite(settings.normalBias) || settings.normalBias < 0.0f) {
-
-            Log::error("Shadow bias settings must be finite and non-negative");
+            Log::error("Invalid shadow settings or active frame");
             return false;
         }
 
@@ -795,6 +789,14 @@ void main() {
 
     bool Renderer::beginFrame(const RenderView& view) {
         if (!m_Initialized || m_FrameActive || m_Width <= 0 || m_Height <= 0 || !hasValidTargets()) {
+            return false;
+        }
+
+        // Lazy allocation also handles switching mode at the same dimensions.
+        if (m_TextureOutput && !m_Output.isValid() &&
+            !m_Output.create({ m_Width, m_Height, 1,
+                gfx::FramebufferLayout::ColorAndDepth, gfx::FramebufferColor::RGBA8 })) {
+            gfx::Framebuffer::bindDefault();
             return false;
         }
 
@@ -1004,6 +1006,7 @@ void main() {
             m_ShadowLightIndex = -1;
             m_ShadowViewProjection = glm::mat4(1.0f);
             ShaderProgram::deactivate();
+            gfx::Framebuffer::bindDefault();
             m_FrameActive = false;
             m_Resources.m_FrameActive = false;
             });
@@ -1054,7 +1057,8 @@ void main() {
             prefiltered,
             m_BrdfLut,
             m_Wireframe,
-            shadowsEnabled
+            shadowsEnabled,
+            m_TextureOutput ? &m_Output : nullptr
         };
 
         for (const auto& pass : m_Passes) {

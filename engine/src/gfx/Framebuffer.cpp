@@ -28,6 +28,12 @@ namespace mage::gfx {
     }
 
     bool Framebuffer::create(const FramebufferDesc& desc) {
+        if (desc.color != FramebufferColor::RGBA16F &&
+            desc.color != FramebufferColor::RGBA8) return false;
+
+        const bool bytes = desc.color == FramebufferColor::RGBA8;
+        const GLenum format = bytes ? GL_RGBA8 : GL_RGBA16F;
+
         if (isValid()) {
             Log::error("Framebuffer already owns resources");
             return false;
@@ -142,12 +148,12 @@ namespace mage::gfx {
         else {
             if (multisampled) {
                 glBindRenderbuffer(GL_RENDERBUFFER, m_ColorRenderbuffer);
-                glRenderbufferStorageMultisample(GL_RENDERBUFFER, desc.samples, GL_RGBA16F, desc.width, desc.height);
+                glRenderbufferStorageMultisample(GL_RENDERBUFFER, desc.samples, format, desc.width, desc.height);
                 glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, m_ColorRenderbuffer);
             }
             else {
                 glBindTexture(GL_TEXTURE_2D, m_ColorTexture);
-                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, desc.width, desc.height, 0, GL_RGBA, GL_FLOAT, nullptr);
+                glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(format), desc.width, desc.height, 0, GL_RGBA, bytes ? GL_UNSIGNED_BYTE : GL_FLOAT, nullptr);
 
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);

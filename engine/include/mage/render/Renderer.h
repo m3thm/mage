@@ -5,6 +5,7 @@
 #include <mage/render/QueueExecutor.h>
 #include <mage/gfx/GpuMesh.h>
 #include <mage/gfx/GpuTexture.h>
+#include <mage/gfx/Framebuffer.h>
 #include <mage/gfx/ShaderProgram.h>
 #include <mage/render/Material.h>
 #include <mage/render/RenderView.h>
@@ -34,6 +35,7 @@ namespace mage {
     struct ShadowSettings {
         float depthBias = 0.0012f;
         float normalBias = 0.02f;
+        float boxSize = 24.0f; // Full width and height, in world units.
     };
 
     struct RendererStats {
@@ -68,7 +70,14 @@ namespace mage {
         ResourceManager& resources() noexcept { return m_Resources; }
         const ResourceManager& resources() const noexcept { return m_Resources; }
 
+        // Physical image pixels. Skip rendering when the image is hidden.
         void onResize(int width, int height);
+        bool setTextureOutput(bool enabled);
+        // Borrowed until resize, mode change or shutdown. Read after endFrame.
+        unsigned int outputTextureId() const noexcept {
+            return m_TextureOutput ? m_Output.colorTextureId() : 0u;
+        }
+        void prepareWindowForUi(int width, int height);
 
         void setWireframe(bool enabled) noexcept;
 
@@ -104,6 +113,9 @@ namespace mage {
 
     private:
         GpuTexture m_BrdfLut;
+
+        gfx::Framebuffer m_Output;
+        bool m_TextureOutput = false;
 
         bool m_Initialized = false;
 

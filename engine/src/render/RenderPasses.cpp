@@ -245,7 +245,8 @@ namespace mage {
         context.state.setWireframe(false);
         context.state.apply(presentationState);
 
-        gfx::Framebuffer::bindDefault();
+        if (context.output) context.output->bind();
+        else gfx::Framebuffer::bindDefault();
         gfx::setViewport(context.sceneColor.getWidth(), context.sceneColor.getHeight());
 
         m_Fullscreen.draw(*source, context.view.exposure);

@@ -1,17 +1,17 @@
-# MAGE v0.12.0 — Resource management and glTF hierarchies
+# MAGE v0.13.0 — Editor readiness
 
 A C++17 OpenGL renderer. [Repository](https://github.com/m3thm/mage)
 
 ## What's new
 
-Press **F3** and switch **Scene** between the material lab and the model scene. Each scene opens with its own camera. The model scene combines a tiled floor, a sci-fi helmet, cutout flowers and transparent glass. The directional light casts shadows in this scene.
+Press **F3** to use Diagnostics. Choose **Material lab** for the sphere grid or **Model scene** for the helmet, flowers and glass.
 
-## Breaking changes for developers
+- Enable **Viewport window** to resize or collapse the scene panel. Disable it to return to the full window.
+- Open **Material editor** to edit base colour and alpha, metallic, roughness, emission, blend mode and cutoff. Edits affect all instances sharing a material and reset on restart.
+- Enable the directional light and **Shadows**. The shadow box follows the camera. Smaller widths give sharper shadows over a smaller area. Shadows start off in the lab and on in the model scene.
+- Use **Debug line** to check overlay placement. **Far shadow test** moves the model scene and camera 100 units along X.
 
-- Use `renderer.resources().createMesh(data)` in place of `renderer.createMesh(data)`. The other resource factories, environment baking, destroy, bounds and lifetime queries also move to ResourceManager. Change resources between frames.
-- Keep beginFrame, submit, submitModel, submitLight, setSkybox and endFrame on Renderer.
-- ModelNode now includes a name, optional parent, local matrix, bind-pose world matrix and optional mesh. Empty nodes count toward node indices. Parents appear first.
-- modelNodes and meshPrimitives return borrowed views valid until the next create, destroy or shutdown. Copy handles as needed. The model owns its meshes and materials.
+This release supports a single viewport. Picking, cascades and skeletal animation remain out of scope.
 
 ## Renderer Features
 

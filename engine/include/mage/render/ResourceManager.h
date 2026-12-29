@@ -59,6 +59,9 @@ namespace mage {
         bool isAlive(ShaderHandle handle) const noexcept;
 
         MaterialHandle createMaterial(const MaterialDesc& desc);
+        // All instances of the same model share its material handles.
+        std::optional<MaterialDesc> getMaterial(MaterialHandle handle) const;
+        bool updateMaterial(MaterialHandle handle, const MaterialDesc& desc);
 
         bool isAlive(MaterialHandle handle) const noexcept;
         bool isMaterialReady(MaterialHandle handle) const noexcept;
@@ -76,6 +79,7 @@ namespace mage {
             ModelHandle model, std::size_t meshIndex) const noexcept;
 
     private:
+        std::optional<Material> prepareMaterial(const MaterialDesc& desc);
         struct ModelMeshResource {
             std::vector<ModelPrimitiveResource> primitives;
         };

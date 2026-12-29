@@ -1,4 +1,5 @@
 #include <mage/render/ResourceManager.h>
+#include <mage/render/MaterialEdit.h>
 #include <mage/core/Log.h>
 #include <mage/render/ModelMaterial.h>
 #include <mage/render/UniformData.h>
@@ -338,92 +339,54 @@ namespace mage {
     }
 
     MaterialHandle ResourceManager::createMaterial(const MaterialDesc& desc) {
-        if (!m_Initialized || m_FrameActive) {
-            Log::error("Cannot create resources while a frame is active or the renderer is uninitialized");
+        auto next = prepareMaterial(desc);
+        if (!next) return {};
+        return m_Materials.add(std::move(*next));
+    }
 
-            return {};
-        }
+    std::optional<MaterialDesc> ResourceManager::getMaterial(MaterialHandle handle) const {
+        return material_edit::read(m_Materials, handle);
+    }
 
-        const bool masked = desc.state.blend == BlendMode::AlphaTest;
-        if (masked && (!desc.state.depthTest || !desc.state.depthWrite ||
-            !std::isfinite(desc.params.alphaCutoff) || desc.params.alphaCutoff < 0.0f)) {
-            Log::error("Cutouts require depth testing, depth writes and a valid cutoff");
-            return {};
-        }
-        if (!masked && desc.state.blend != BlendMode::Opaque && desc.state.blend != BlendMode::AlphaBlend) {
-            Log::error("Unsupported material blend mode");
+    bool ResourceManager::updateMaterial(MaterialHandle handle, const MaterialDesc& desc) {
+        return material_edit::update(m_Materials, handle, m_FrameActive, desc,
+            [this](const MaterialDesc& d) { return prepareMaterial(d); });
+    }
 
-            return {};
-        }
+    std::optional<Material> ResourceManager::prepareMaterial(const MaterialDesc& desc) {
+        if (!m_Initialized || m_FrameActive || !material_edit::valid(desc) ||
+            !m_Shaders.contains(desc.shader)) return std::nullopt;
+        auto it = m_ShaderFamilies.find(desc.shader.index);
+        if (it == m_ShaderFamilies.end()) return std::nullopt;
 
-        if (!isFiniteVector(desc.params.baseColor) ||
-            !isFiniteVector(desc.params.emissive) ||
-            !std::isfinite(desc.params.normalScale) ||
-            !std::isfinite(desc.params.occlusionStrength) ||
-            desc.params.occlusionStrength < 0.0f || desc.params.occlusionStrength > 1.0f ||
-            !std::isfinite(desc.params.metallic) ||
-            desc.params.metallic < 0.0f || desc.params.metallic > 1.0f ||
-            !std::isfinite(desc.params.roughness) ||
-            desc.params.roughness < 0.0f || desc.params.roughness > 1.0f) {
-            Log::error("Invalid material parameters");
-            return {};
-        }
-
-        if (!std::isfinite(desc.state.polygonOffsetFactor) || !std::isfinite(desc.state.polygonOffsetUnits)) {
-            Log::error("Invalid material polygon offset");
-
-            return {};
-        }
-
-        Material resource{ desc,{} };
-
+        Material resource{ desc,{}, desc };
         for (std::size_t i = 0; i < resource.desc.textures.size(); ++i) {
+            auto& t = resource.desc.textures[i];
+            if (t == TextureHandle{}) t = m_DefaultTextures[i];
+            const auto* texture = m_Textures.get(t);
+            if (!texture || texture->getEncoding() != textureSlotEncodings[i])
+                return std::nullopt;
+        }
 
-            auto& texture = resource.desc.textures[i];
-
-            if (!texture.valid()) {
-                texture = m_DefaultTextures[i];
+        const unsigned key = material_edit::variant(resource.desc,
+            m_DefaultTextures[slotIndex(TextureSlot::Normal)],
+            m_Shaders.get(desc.shader)->hasNormalMatrix());
+        if (key != 0u) {
+            auto& family = it->second;
+            auto& selected = family.variants[key];
+            if (!m_Shaders.contains(selected)) {
+                const auto program = buildShader(family.sources,
+                    (key & 1u) != 0u, (key & 2u) != 0u);
+                if (!program.valid()) return std::nullopt;
+                selected = program;
             }
+            resource.desc.shader = selected;
         }
 
-        if (!materialResourcesAlive(resource.desc)) {
-            Log::error("Material references invalid resources");
-
-            return {};
-        }
-
-        for (std::size_t slot = 0; slot < resource.desc.textures.size(); ++slot) {
-            const auto* texture = m_Textures.get(resource.desc.textures[slot]);
-
-            if (!texture || texture->getEncoding() != textureSlotEncodings[slot]) {
-                Log::error("Material texture slot ", slot, " has the wrong colour encoding");
-                return {};
-            }
-        }
-
-        const auto normalSlot = slotIndex(TextureSlot::Normal);
-        const bool mapped = resource.desc.textures[normalSlot] != m_DefaultTextures[normalSlot] &&
-            m_Shaders.get(desc.shader)->hasNormalMatrix();
-        if (mapped || masked) {
-            auto& family = m_ShaderFamilies.at(desc.shader.index);
-            auto& variant = family.variants[(mapped ? 1u : 0u) | (masked ? 2u : 0u)];
-            if (!m_Shaders.contains(variant)) {
-                variant = buildShader(family.sources, mapped, masked);
-                if (!variant.valid()) {
-                    return {};
-                }
-            }
-            resource.desc.shader = variant;
-        }
-
-        const MaterialData packed = packMaterial(resource.desc.params);
-
-        if (!resource.parameters.allocate(sizeof(packed), UniformUsage::Static, &packed)) {
-            Log::error("Failed to allocate material UBO");
-            return {};
-        }
-
-        return m_Materials.add(std::move(resource));
+        const MaterialData packed = packMaterial(desc.params);
+        if (!resource.parameters.allocate(sizeof(packed), UniformUsage::Static, &packed))
+            return std::nullopt;
+        return std::optional<Material>{ std::move(resource) };
     }
 
     ModelHandle ResourceManager::createModel(const ModelData& data, ShaderHandle shader) {

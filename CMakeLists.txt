@@ -74,6 +74,10 @@ add_subdirectory(sandbox)
 include(CTest)
 
 if(BUILD_TESTING)
+    add_executable(mage_editor_tests tests/EditorTests.cpp)
+    target_link_libraries(mage_editor_tests PRIVATE mage_engine)
+    mage_enable_warnings(mage_editor_tests)
+    add_test(NAME mage_editor_tests COMMAND mage_editor_tests)
     add_executable(mage_bounds_tests
         tests/AABBTests.cpp
     )
