@@ -10,6 +10,9 @@
 #include <mage/core/MeshBuilder.h>
 #include <mage/core/TextureData.h>
 #include <mage/assets/ImageLoader.h>
+#include <mage/assets/GltfLoader.h>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <mage/render/Renderer.h>
 #include <mage/render/Camera.h>
 #include <mage/render/FlyCameraController.h>
@@ -38,6 +41,8 @@ namespace {
 	};
 
 	struct Scene {
+		int selection = 0;
+		mage::ModelHandle floor{}, helmet{}, vase{};
 		mage::MeshHandle sphereMesh;
 		std::vector<LabSphere> spheres;
 		mage::Light directional;
@@ -170,13 +175,27 @@ namespace {
 			allAccepted = false;
 		}
 
-		for (const auto& sphere : scene.spheres) {
-			const mage::RenderItem item{
-				scene.sphereMesh, sphere.material, sphere.transform.getMatrix(), 0u
-			};
-			if (!renderer.submit(item)) {
-				allAccepted = false;
+		if (scene.selection == 0) {
+			for (const auto& sphere : scene.spheres) {
+				const mage::RenderItem item{
+					scene.sphereMesh, sphere.material, sphere.transform.getMatrix(), 0u
+				};
+				if (!renderer.submit(item)) {
+					allAccepted = false;
+				}
 			}
+		}
+		else {
+			const auto place = [&](mage::ModelHandle model, glm::vec3 position, float scale) {
+				const auto world = glm::scale(glm::translate(glm::mat4(1.0f), position),
+					glm::vec3(scale));
+				if (!renderer.submitModel(model, world, mage::RenderFlags::CastsShadow)) {
+					allAccepted = false;
+				}
+				};
+			place(scene.floor, glm::vec3(0.0f), 1.0f);
+			place(scene.helmet, glm::vec3(-0.64f, 0.72936f, 0.0f), 0.5f);
+			place(scene.vase, glm::vec3(0.68f, 0.0f, 0.0f), 6.0f);
 		}
 
 		const bool completed = renderer.endFrame();
@@ -224,9 +243,12 @@ namespace {
 		ImGui::Text("Binds: shader %zu | material %zu | mesh %zu",
 			stats.shaderBinds, stats.materialBinds, stats.meshBinds);
 
-		ImGui::SeparatorText("Material lab");
-		ImGui::TextDisabled("Roughness: 0.05 to 1, left to right");
-		ImGui::TextDisabled("Metallic: 0 to 1, top to bottom");
+		const char* const choices[] = { "Material lab", "Model scene" };
+		ImGui::Combo("Scene", &scene.selection, choices, 2);
+		if (scene.selection == 0) {
+			ImGui::TextDisabled("Roughness: 0.05 to 1, left to right");
+			ImGui::TextDisabled("Metallic: 0 to 1, top to bottom");
+		}
 
 		ImGui::SeparatorText("Environment");
 		ImGui::Checkbox("Diffuse IBL", &scene.diffuseIbl);
@@ -279,7 +301,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 	try {
 		if (std::filesystem::exists(panorama)) {
 			const auto hdr = ImageLoader::loadHDR(panorama);
-			skybox = renderer.createHdrCubemap(hdr, 512);
+			skybox = renderer.resources().createHdrCubemap(hdr, 512);
 			if (!skybox.valid()) {
 				Log::error("HDR capture failed: ", panorama.u8string());
 				return -1;
@@ -294,7 +316,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 				Log::error("Failed to generate procedural sky cubemap");
 				return -1;
 			}
-			skybox = renderer.createCubemap(skyData);
+			skybox = renderer.resources().createCubemap(skyData);
 		}
 	}
 	catch (const std::exception& error) {
@@ -307,14 +329,14 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 		return -1;
 	}
 
-	const auto irradiance = renderer.createIrradianceCubemap(skybox);
+	const auto irradiance = renderer.resources().createIrradianceCubemap(skybox);
 	if (!irradiance.valid()) {
 		Log::error("Diffuse IBL bake failed");
 		return -1;
 	}
 	Log::info("Diffuse IBL ready: six 32 x 32 faces");
 
-	const auto prefiltered = renderer.createPrefilteredCubemap(skybox);
+	const auto prefiltered = renderer.resources().createPrefilteredCubemap(skybox);
 	if (!prefiltered.valid()) {
 		Log::error("Specular environment prefilter failed");
 		return -1;
@@ -323,7 +345,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 	const auto shaderDir = root / "shaders";
 
-	const auto shader = renderer.createShader(shaderDir / "pbr.vert", shaderDir / "pbr.frag");
+	const auto shader = renderer.resources().createShader(shaderDir / "pbr.vert", shaderDir / "pbr.frag");
 
 	if (!shader.valid()) {
 		Log::error("Failed to create PBR shader");
@@ -332,7 +354,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 	Scene scene;
 
-	scene.sphereMesh = renderer.createMesh(MeshBuilder::makeSphere());
+	scene.sphereMesh = renderer.resources().createMesh(MeshBuilder::makeSphere());
 	if (!scene.sphereMesh.valid()) {
 		Log::error("Failed to create the material lab sphere");
 		return -1;
@@ -352,7 +374,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 			desc.params.roughness = roughnessValues[column];
 
 			LabSphere sphere{};
-			sphere.material = renderer.createMaterial(desc);
+			sphere.material = renderer.resources().createMaterial(desc);
 			if (!sphere.material.valid()) {
 				Log::error("Failed to create sphere material at ", row, ", ", column);
 				return -1;
@@ -365,6 +387,45 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 			scene.spheres.push_back(sphere);
 		}
 	}
+
+	const auto modelDir = root / "assets" / "models";
+	try {
+		scene.floor = renderer.resources().createModel(GltfLoader::load(modelDir / "floor" / "floor.gltf"), shader);
+		scene.helmet = renderer.resources().createModel(GltfLoader::load(modelDir / "DamagedHelmet.glb"), shader);
+		scene.vase = renderer.resources().createModel(GltfLoader::load(modelDir / "GlassVaseFlowers_single.glb"), shader);
+	}
+	catch (const std::exception& e) {
+		Log::error("Model scene load failed: ", e.what());
+		return -1;
+	}
+	if (!scene.floor.valid() || !scene.helmet.valid() || !scene.vase.valid()) {
+		Log::error("Model scene upload failed");
+		return -1;
+	}
+
+#ifndef NDEBUG
+	// Exercise the same public walk a scene importer can use. Nothing is retained.
+	const auto& resources = renderer.resources();
+	for (auto model : { scene.floor, scene.helmet, scene.vase }) {
+		const auto* nodes = resources.modelNodes(model);
+		if (!nodes || nodes->empty()) return -1;
+		std::size_t draws = 0;
+		for (std::size_t i = 0; i < nodes->size(); ++i) {
+			const auto& node = (*nodes)[i];
+			if (node.parent && *node.parent >= i) return -1;
+			if (!node.mesh) continue;
+			const auto* parts = resources.meshPrimitives(model, *node.mesh);
+			if (!parts) return -1;
+			for (const auto& part : *parts) {
+				if (!resources.isAlive(part.mesh) || !resources.isMaterialReady(part.material))
+					return -1;
+				++draws;
+			}
+		}
+		if (draws == 0) return -1;
+		Log::info("Model nodes = ", nodes->size(), ", drawable primitives = ", draws);
+	}
+#endif
 
 	scene.directional.type = mage::LightType::Directional;
 	scene.directional.rayDirection = -sunDirection;
@@ -454,7 +515,18 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 					controller.update(camera, input, deltaTime);
 				}
 
+				const int previousScene = scene.selection;
 				drawDiagnosticsPanel(frameTiming, previousStats, uiMode, scene);
+				if (previousScene != scene.selection) {
+					const bool models = scene.selection == 1;
+					scene.directional.castsShadows = models;
+					camera = Camera(models ? glm::vec3(0.0f, 1.55f, 3.45f)
+						: glm::vec3(0.0f, 0.8f, 5.5f));
+					if (models) {
+						camera.setRotation(glm::angleAxis(glm::radians(-14.0f),
+							glm::vec3(1.0f, 0.0f, 0.0f)));
+					}
+				}
 		},
 
 		[&](FramebufferSize size) {

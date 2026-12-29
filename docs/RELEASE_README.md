@@ -1,14 +1,17 @@
-# MAGE v0.11.0 - Physically Based Rendering and Image-Based Lighting
+# MAGE v0.12.0 — Resource management and glTF hierarchies
 
-A lightweight, experimental OpenGL renderer written in C++17. [Repository](https://github.com/m3thm/mage)
+A C++17 OpenGL renderer. [Repository](https://github.com/m3thm/mage)
 
-## What's New
+## What's new
 
-- Metallic-roughness Cook-Torrance PBR (GGX, Smith, Schlick Fresnel).
-- HDR panorama loading and cubemap capture.
-- Diffuse irradiance, GGX prefiltering and a BRDF lookup table for IBL.
-- A 25-sphere material lab with separate direct and indirect lighting controls.
-- Previews for the sky, irradiance map and prefiltered mip levels.
+Press **F3** and switch **Scene** between the material lab and the model scene. Each scene opens with its own camera. The model scene combines a tiled floor, a sci-fi helmet, cutout flowers and transparent glass. The directional light casts shadows in this scene.
+
+## Breaking changes for developers
+
+- Use `renderer.resources().createMesh(data)` in place of `renderer.createMesh(data)`. The other resource factories, environment baking, destroy, bounds and lifetime queries also move to ResourceManager. Change resources between frames.
+- Keep beginFrame, submit, submitModel, submitLight, setSkybox and endFrame on Renderer.
+- ModelNode now includes a name, optional parent, local matrix, bind-pose world matrix and optional mesh. Empty nodes count toward node indices. Parents appear first.
+- modelNodes and meshPrimitives return borrowed views valid until the next create, destroy or shutdown. Copy handles as needed. The model owns its meshes and materials.
 
 ## Renderer Features
 
@@ -23,7 +26,7 @@ A lightweight, experimental OpenGL renderer written in C++17. [Repository](https
 
 ## Getting Started
 
-Requires a 64-bit desktop system with a compatible OpenGL GPU and driver. Extract the whole archive and keep the executable, shaders folder and license files together.
+Requires a 64-bit desktop system with a compatible OpenGL GPU and driver. Extract the whole archive and keep the executable, assets folder, shaders folder and license files together.
 
 - **Windows:** run sandbox.exe. If runtime libraries are missing, install the [Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe).
 - **macOS (ARM64 / x86-64):** run ./sandbox in a terminal. Binaries are unsigned. Uses OpenGL 4.1 Core (OpenGL is deprecated on macOS).
@@ -49,6 +52,10 @@ A procedural sky is used if no HDR file is present. For your own, place a 2:1 Ra
 sandbox.exe      (sandbox on Linux/macOS)
 shaders/
 assets/
+    models/
+        SciFiHelmet.glb
+        GlassVaseFlowers_single.glb
+        floor/
     environments/
         workshop.hdr
 README.md

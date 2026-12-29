@@ -187,7 +187,7 @@ namespace {
                     fail("scene contains a null root node");
                 }
 
-                traverseNode(*scene->nodes[i], glm::mat4{ 1.0f }, states);
+                traverseNode(*scene->nodes[i], glm::mat4{ 1.0f }, std::nullopt, states);
             }
 
             return std::move(m_Model);
@@ -264,7 +264,9 @@ namespace {
             }
         }
 
-        void traverseNode(const cgltf_node& node, const glm::mat4& parentWorld, std::unordered_map<const cgltf_node*, std::uint8_t>& states) {
+        void traverseNode(const cgltf_node& node, const glm::mat4& parentWorld,
+            std::optional<std::size_t> parent,
+            std::unordered_map<const cgltf_node*, std::uint8_t>& states) {
             const auto inserted = states.emplace(&node, std::uint8_t{ 1 });
 
             if (!inserted.second) {
@@ -304,26 +306,28 @@ namespace {
                 fail(nodeContext(node) + ": node transform contains a non-finite value");
             }
 
-            const glm::mat4 world = parentWorld * fromColumnMajor(localValues.data());
+            const glm::mat4 local = fromColumnMajor(localValues.data());
+            const glm::mat4 world = parentWorld * local;
 
             if (!finiteMatrix(world)) {
                 fail(nodeContext(node) + ": accumulated node transform is non-finite");
             }
 
-            if (node.mesh != nullptr) {
-                const std::size_t meshIndex = resolveMesh(*node.mesh);
-                m_Model.nodes.push_back(ModelNode{ world, meshIndex });
-            }
+            const std::size_t index = m_Model.nodes.size();
+            std::optional<std::size_t> mesh;
+            if (node.mesh) mesh = resolveMesh(*node.mesh);
+            m_Model.nodes.push_back(ModelNode{ node.name ? node.name : "", parent, local, world, mesh });
 
             for (cgltf_size i = 0; i < node.children_count; ++i) {
                 if (node.children[i] == nullptr) {
                     fail(nodeContext(node) + ": child node is null");
                 }
 
-                traverseNode(*node.children[i], world, states);
+                traverseNode(*node.children[i], world, index, states);
             }
 
-            inserted.first->second = 2;
+            // Recursive insertion can rehash states and invalidate the iterator.
+            states.at(&node) = 2;
         }
 
         std::size_t resolveMesh(const cgltf_mesh& mesh) {

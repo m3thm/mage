@@ -7,6 +7,8 @@
 
 #include <cstddef>
 #include <optional>
+#include <string>
+#include <cmath>
 #include <vector>
 
 namespace mage {
@@ -78,9 +80,39 @@ namespace mage {
     };
 
     struct ModelNode {
+        std::string name;
+        std::optional<std::size_t> parent;
+        glm::mat4 local{ 1.0f };
         glm::mat4 world{ 1.0f };
-        std::size_t mesh = 0;
+        std::optional<std::size_t> mesh;
     };
+
+    inline bool validateModelNodes(const std::vector<ModelNode>& nodes,
+        std::size_t meshCount) noexcept {
+        const auto affine = [](const glm::mat4& matrix) {
+            for (int c = 0; c < 4; ++c)
+                for (int r = 0; r < 4; ++r)
+                    if (!std::isfinite(matrix[c][r])) return false;
+            return matrix[0][3] == 0 && matrix[1][3] == 0 &&
+                matrix[2][3] == 0 && matrix[3][3] == 1;
+            };
+        for (std::size_t i = 0; i < nodes.size(); ++i) {
+            const auto& n = nodes[i];
+            if ((n.parent && *n.parent >= i) || (n.mesh && *n.mesh >= meshCount))
+                return false;
+            if (!affine(n.local) || !affine(n.world)) return false;
+            const glm::mat4 expected = n.parent ? nodes[*n.parent].world * n.local : n.local;
+            for (int c = 0; c < 4; ++c) {
+                for (int r = 0; r < 4; ++r) {
+                    const float x = expected[c][r];
+                    if (!std::isfinite(x) ||
+                        std::abs(n.world[c][r] - x) > 1e-5f * (1.0f + std::abs(x)))
+                        return false;
+                }
+            }
+        }
+        return true;
+    }
 
     struct ModelData {
         std::vector<ModelMesh> meshes;
