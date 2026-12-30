@@ -14,13 +14,7 @@ struct LightRecord {
     vec4 falloff;
 };
 
-layout(std140) uniform FrameData {
-    mat4 view;
-    mat4 projection;
-    mat4 viewProjection;
-    vec4 eyeAndTime;
-    vec4 clipAndExposure;
-} frame;
+#include "frame.glsl"
 
 layout(std140) uniform LightData {
     ivec4 countAndReserved;
@@ -239,7 +233,7 @@ void main() {
             vec3 R = reflect(-observer, normal);
             vec3 radiance = textureLod(uPrefilterMap, R, mr.y * 4.0).rgb;
             vec2 ab = textureLod(uBrdfLut, vec2(nv, mr.y), 0.0).rg;
-            indirect += radiance * (f0 * ab.x + ab.y);
+            indirect += radiance * (f0 * ab.x + ab.y) * frame.clipAndExposure.w;
         }
     }
 
@@ -264,5 +258,5 @@ void main() {
 #ifdef ALPHA_TEST
     alpha = maskCoverage(alpha);
 #endif
-    fragmentColor = vec4(appearance, alpha);
+    fragmentColor = vec4(applyFog(appearance, surfacePosition), alpha);
 }

@@ -24,3 +24,33 @@ float maskCoverage(float alpha) {
     return coverage;
 }
 #endif
+
+// Integrate density along the visible part of the ray. Below base height
+// density is constant. Above it, density falls exponentially with world Y.
+vec3 applyFog(vec3 color, vec3 position) {
+    float density = frame.fogColorDensity.a;
+    if (density <= 0.0) return color;
+    vec3 eye = frame.eyeAndTime.xyz;
+    float distanceToEye = length(position - eye);
+    float start = frame.fogParams.x;
+    if (distanceToEye <= start) return color;
+
+    float falloff = frame.fogParams.z;
+    float meanDensity = 1.0;
+    if (falloff > 0.0) {
+        float startY = mix(eye.y, position.y, start / distanceToEye);
+        float low = min(startY, position.y) - frame.fogParams.y;
+        float high = max(startY, position.y) - frame.fogParams.y;
+        if (high > 0.0) {
+            float above = max(low, 0.0);
+            float span = high - above;
+            float x = falloff * span;
+            // Stable limit for horizontal rays and small height differences.
+            float average = exp(-falloff * above) *
+                (x < 0.001 ? 1.0 - 0.5 * x : (1.0 - exp(-x)) / x);
+            meanDensity = low < 0.0 ? (span * average - low) / (high - low) : average;
+        }
+    }
+    float visibility = exp(-density * (distanceToEye - start) * meanDensity);
+    return mix(frame.fogColorDensity.rgb, color, visibility);
+}

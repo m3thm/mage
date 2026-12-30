@@ -8,16 +8,18 @@ Mage is a cross-platform OpenGL renderer written in C++17. The goal is to eventu
 
 ## Features
 
-- Forward renderer with fixed render passes, sorted draw queues and frustum culling
-- Linear HDR pipeline with tone mapping, sRGB output and MSAA
-- Metallic-roughness PBR with GGX direct lighting and texel-snapped directional shadows
-- Directional, point and spot lights
-- Image-based lighting with diffuse irradiance, GGX reflections and a BRDF lookup table
-- Static and GPU-skinned glTF 2.0 models, parent-first node hierarchies, normal maps and cutout shadows
+- Forward renderer with fixed passes, sorted draw queues and frustum culling
+- Linear HDR with Reinhard or filmic (ACES approx.) tone mapping, sRGB output, MSAA and RGB gain/contrast/saturation grading
+- Configurable, hardware-aware anisotropic filtering
+- Exponential distance and height fog for lit and unlit materials
+- Metallic-roughness PBR with GGX, directional/point/spot lights and texel-snapped directional shadows
+- HDR IBL with diffuse irradiance, GGX reflections, BRDF LUT and independent diffuse/specular strengths
+- Fixed-direction convolution for smooth diffuse and rough specular environment lighting
+- Static and GPU-skinned glTF 2.0 with parent-first node hierarchies, normal maps and cutout shadows
 - Skyboxes and alpha-blended transparency
-- A ResourceManager with typed generational handles, owned by Renderer
-- Dear ImGui diagnostics and debug drawing, Runtime material editing
-- Single-image output to the window or a display-ready RGBA8 texture
+- Renderer-owned ResourceManager with typed generational handles
+- Dear ImGui diagnostics, debug drawing and runtime material editing
+- Single-image output to window or display-ready RGBA8 texture
 
 ## Getting Started
 
@@ -45,22 +47,25 @@ The executable is in `build/sandbox/bin/Release/`. CI builds Windows, Ubuntu 24.
 
 WASD to move, mouse to look, scroll to zoom, **F3** for the diagnostics panel, **L** for the flashlight, **F1/F2** for solid or wireframe, **Esc** to exit.
 
-## Sandbox scenes
-
-Press F3 and pick a Scene (all load at startup; switching resets the camera):
-
-- Material Lab: 25 spheres sharing a mesh—roughness increases left-to-right, metallic top-to-bottom.
-- Model Showcase: Sci-fi helmet and vase on a tiled floor demonstrating leaf cutouts, blended glass, and normal mapping.
-- Skinning Lab: Two characters sharing materials. The left uses the rest pose; rotate the right's head, torso, arms, or elbow, toggle Posed bounds for culling boxes, or click Reset pose.
-
-Use Diagnostics to tweak lighting, sky preview, and exposure (disable direct lights to isolate IBL), or press L for the flashlight in camera mode.
-
-### Editor controls
-
-- Viewport window: Resizable scene panel under F3; collapse it to pause drawing.
-- Material editor: Modifies materials per model/sphere until exit (changes are shared across instances).
-- Shadows: Off by default in Material Lab, on in Model Showcase. Adjust Shadow box width to trade coverage for detail, or use Far shadow test to shift the scene and camera by 100 units.
-
+## Sandbox
+ 
+Press **F3** to pick a scene:
+ 
+- **Material Lab:** spheres with varying roughness and metallic values
+- **Model Showcase:** textured models with cutouts, glass and normal mapping
+- **Skinning Lab:** posable GPU-skinned characters
+ 
+The same panel adjusts lighting, shadows, tone mapping, color grading, fog and materials in real time.
+ 
+## Tests
+ 
+Build with `BUILD_TESTING=ON`, then run:
+ 
+```sh
+ctest --test-dir build -C Release --output-on-failure
+```
+ 
+Add `-DMAGE_GL_TESTS=ON` when configuring to include the lighting integration test (requires a desktop OpenGL context).
 ## Limitations
 
 - GPU linear blend skinning supports one four-influence set and up to 128 joints per skin. PBR supports skinned draws. The built-in unlit shader is static only.
@@ -69,6 +74,8 @@ Use Diagnostics to tweak lighting, sky preview, and exposure (disable direct lig
 - One directional shadow map follows the camera. Receivers outside its coverage are lit.
 - Transparent objects are sorted per object and do not cast shadows.
 - At most eight lights per frame.
+- One diffuse and one specular environment per view, with no local light or reflection probes.
+- Fog affects scene geometry. The skybox and debug overlays remain unfogged.
 
 ## License
 

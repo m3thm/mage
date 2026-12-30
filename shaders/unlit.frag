@@ -1,6 +1,9 @@
 #version 330 core
 
+#include "frame.glsl"
 #include "material.glsl"
+
+in vec3 surfacePosition;
 
 in vec2 surfaceUV;
 
@@ -18,5 +21,5 @@ void main() {
 #ifdef ALPHA_TEST
     alpha = maskCoverage(alpha);
 #endif
-    fragmentColor = vec4(appearance, alpha);
+    fragmentColor = vec4(applyFog(appearance, surfacePosition), alpha);
 }

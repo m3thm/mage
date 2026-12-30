@@ -46,8 +46,20 @@ namespace mage {
     }
 
     bool ResourceManager::init() {
+        m_AnisotropyLimit = GpuTexture::anisotropyLimit();
+        m_Anisotropy = std::min(8.0f, m_AnisotropyLimit);
         m_Initialized = true;
         return createDefaultTextures();
+    }
+
+    bool ResourceManager::setAnisotropy(float level) {
+        if (!m_Initialized || m_FrameActive || !std::isfinite(level) || level < 1.0f) return false;
+        level = std::min(level, m_AnisotropyLimit);
+        if (level != m_Anisotropy) {
+            m_Textures.forEach([level](GpuTexture& tex) { tex.setAnisotropy(level); });
+            m_Anisotropy = level;
+        }
+        return true;
     }
 
     void ResourceManager::shutdown() noexcept {
@@ -112,6 +124,7 @@ namespace mage {
             return {};
         }
 
+        if (m_Anisotropy > 1.0f) resource.setAnisotropy(m_Anisotropy);
         return m_Textures.add(std::move(resource));
     }
 
@@ -507,6 +520,7 @@ namespace mage {
                 }
                 // Allocate ownership storage before transferring into the pool.
                 model.ownedTextures.emplace_back();
+                if (m_Anisotropy > 1.0f) gpu.setAnisotropy(m_Anisotropy);
                 const auto handle = m_Textures.add(std::move(gpu));
                 model.ownedTextures.back() = handle;
                 entry.first->second = handle;

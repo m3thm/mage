@@ -23,7 +23,9 @@ namespace mage {
         Matrix4Data viewProjection;
 
         Float4 eyeAndTime;
-        Float4 clipAndExposure;
+        Float4 clipAndExposure; // near, far, exposure, specular IBL strength
+        Float4 fogColorDensity;
+        Float4 fogParams; // start, base height, height falloff, reserved
     };
 
     struct alignas(16) MaterialData {
@@ -53,13 +55,16 @@ namespace mage {
 
     static_assert(sizeof(float) == 4);
 
-    static_assert(sizeof(FrameData) == 224);
+    static_assert(sizeof(FrameData) == 256);
     static_assert(alignof(FrameData) == 16);
 
     static_assert(offsetof(FrameData, projection) == 64);
     static_assert(offsetof(FrameData, viewProjection) == 128);
     static_assert(offsetof(FrameData, eyeAndTime) == 192);
     static_assert(offsetof(FrameData, clipAndExposure) == 208);
+
+    static_assert(offsetof(FrameData, fogColorDensity) == 224);
+    static_assert(offsetof(FrameData, fogParams) == 240);
 
     static_assert(sizeof(MaterialData) == 48);
     static_assert(alignof(MaterialData) == 16);
