@@ -4,7 +4,7 @@
 
 Mage is a cross-platform OpenGL renderer written in C++17. The goal is to eventually flesh out a full game engine in the future.
 
-![Mage viewport](.github/images/mage-screenshot-0.14.0.png)
+![Mage viewport](.github/images/mage-screenshot.png)
 
 ## Features
 

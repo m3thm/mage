@@ -430,7 +430,7 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 		return -1;
 	}
 
-	const glm::vec3 sunDirection = glm::normalize(glm::vec3(0.6f, 1.0f, 0.3f));
+	const glm::vec3 sunDirection = glm::normalize(glm::vec3(0.49f, 0.79f, 0.35f));
 
 	const auto root = Paths::executableDirectory();
 	const auto panorama = root / "assets" / "environments" / "workshop.hdr";
@@ -573,11 +573,11 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 #endif
 
 	collectMaterials(scene, renderer.resources());
-	scene.directional.type = mage::LightType::Directional;
+	scene.directional.type = LightType::Directional;
 	scene.directional.rayDirection = -sunDirection;
-	scene.directional.tint = color::srgbToLinear(glm::vec3(1.0f, 0.94f, 0.82f));
-	scene.directional.strength = 4.0f;
-	scene.directional.castsShadows = false;
+	scene.directional.tint = color::srgbToLinear(glm::vec3(1.0f, 0.95f, 0.88f));
+	scene.directional.strength = 3.0f;
+	scene.directional.castsShadows = true;
 
 	scene.flashlight.type = LightType::Spot;
 

@@ -40,50 +40,15 @@ void main() {
 }
 )GLSL";
 
-        constexpr const char* diffuseFragment = R"GLSL(#version 330 core
-in vec2 faceXY;
-out vec4 color;
-uniform samplerCube uEnvironment;
-uniform int uFace;
-
-vec3 faceRay(int face, vec2 p) {
-    if (face == 0) return vec3( 1.0, -p.y, -p.x);
-    if (face == 1) return vec3(-1.0, -p.y,  p.x);
-    if (face == 2) return vec3( p.x,  1.0,  p.y);
-    if (face == 3) return vec3( p.x, -1.0, -p.y);
-    if (face == 4) return vec3( p.x, -p.y,  1.0);
-    return vec3(-p.x, -p.y, -1.0);
-}
-
-void main() {
-    vec3 N = normalize(faceRay(uFace, faceXY));
-    vec3 axis = abs(N.y) < 0.999 ? vec3(0,1,0) : vec3(1,0,0);
-    vec3 T = normalize(cross(axis, N));
-    vec3 B = cross(N, T);
-    const int samples = 1024;
-    float resolution = float(textureSize(uEnvironment, 0).x);
-    float texelArea = 12.56637061436 / (6.0 * resolution * resolution);
-    vec3 sum = vec3(0.0);
-    for (int i = 0; i < samples; ++i) {
-        float r2 = (float(i) + 0.5) / float(samples);
-        float phi = 6.28318530718 * fract(float(i) * 0.61803398875);
-        float z = sqrt(1.0 - r2);
-        vec3 L = sqrt(r2) * (cos(phi) * T + sin(phi) * B) + z * N;
-        float sampleArea = 3.14159265359 / (float(samples) * z);
-        float lod = max(0.0, 0.5 * log2(sampleArea / texelArea));
-        sum += textureLod(uEnvironment, L, lod).rgb;
-    }
-    color = vec4(sum / float(samples), 1.0);
-}
-)GLSL";
-
-        constexpr const char* prefilterFragment = R"GLSL(#version 330 core
+        constexpr const char* convolutionFragment = R"GLSL(#version 330 core
 in vec2 faceXY;
 out vec4 color;
 uniform samplerCube uEnvironment;
 uniform int uFace;
 uniform float uRoughness;
 uniform float uBaseLod;
+
+uniform bool uSpecular;
 
 const float PI = 3.14159265359;
 const uint sampleCount = 1024u;
@@ -117,13 +82,8 @@ vec3 importanceSampleGGX(vec2 xi, float alpha2) {
     return vec3(s * cos(phi), s * sin(phi), c);
 }
 
-void main() {
-    vec3 N = normalize(faceRay(uFace, faceXY));
-    if (uRoughness <= 0.0) {
-        color = vec4(textureLod(uEnvironment, N, uBaseLod).rgb, 1.0);
-        return;
-    }
-
+// Preserve narrow highlights without a dense integration over all six faces.
+vec3 filterGlossy(vec3 N) {
     vec3 axis = abs(N.y) < 0.999 ? vec3(0,1,0) : vec3(1,0,0);
     vec3 T = normalize(cross(axis, N));
     mat3 basis = mat3(T, cross(N, T), N);
@@ -146,8 +106,57 @@ void main() {
         float pdf = max(0.25 * D, 1e-7);
         float sampleArea = 1.0 / (float(sampleCount) * pdf);
         float lod = max(0.0, 0.5 * log2(sampleArea / texelArea));
-        sum += textureLod(uEnvironment, L, lod).rgb * nl;
+        // Widen each sample by one mip to suppress aliasing from HDR peaks.
+        sum += textureLod(uEnvironment, L, lod + 1.0).rgb * nl;
         weight += nl;
+    }
+    return sum / max(weight, 1e-6);
+}
+
+void main() {
+    vec3 N = normalize(faceRay(uFace, faceXY));
+    if (uSpecular && uRoughness <= 0.0) {
+        color = vec4(textureLod(uEnvironment, N, uBaseLod).rgb, 1.0);
+        return;
+    }
+
+    if (uSpecular && uRoughness < 0.5) {
+        color = vec4(filterGlossy(N), 1.0);
+        return;
+    }
+
+    // Keep bright HDR texels at fixed directions as N changes. Integrate
+    // a reduced source mip, accounting for the cubemap projection.
+    int size = textureSize(uEnvironment, 0).x;
+    int level = 0;
+    while (size > 32) {
+        size >>= 1;
+        ++level;
+    }
+    float alpha = uRoughness * uRoughness;
+    float alpha2 = alpha * alpha;
+    vec3 sum = vec3(0.0);
+    float weight = 0.0;
+    for (int face = 0; face < 6; ++face) {
+        for (int y = 0; y < size; ++y) {
+            for (int x = 0; x < size; ++x) {
+                vec2 p = (vec2(x, y) + 0.5) * (2.0 / float(size)) - 1.0;
+                vec3 ray = faceRay(face, p);
+                float invLen = inversesqrt(dot(ray, ray));
+                vec3 L = ray * invLen;
+                float nl = dot(N, L);
+                if (nl <= 0.0) continue;
+                float w = nl * invLen * invLen * invLen;
+                if (uSpecular) {
+                    // V = N, so (N.H)^2 = (1 + N.L)/2. Constant factors
+                    // in the GGX distribution cancel in the weighted mean.
+                    float d = 1.0 + (alpha2 - 1.0) * (0.5 + 0.5 * nl);
+                    w /= d * d;
+                }
+                sum += textureLod(uEnvironment, L, float(level)).rgb * w;
+                weight += w;
+            }
+        }
     }
     color = vec4(sum / max(weight, 1e-6), 1.0);
 }
@@ -351,7 +360,7 @@ void main() {
         GpuCubemap result;
         CaptureScope scope;
         auto shader = ShaderProgram::fromSources(captureVertex,
-            specular ? prefilterFragment : (source ? diffuseFragment : captureFragment));
+            source ? convolutionFragment : captureFragment);
         if (!shader.isValid()) {
             Log::error("HDR capture shader failed");
             return {};
@@ -416,6 +425,7 @@ void main() {
             // The FBO references result by name. Sample only the input cube.
             source->bindToUnit(0);
             shader.write("uEnvironment", 0);
+            shader.write("uSpecular", specular ? 1 : 0);
             if (specular) {
                 const float ratio = static_cast<float>(source->getFaceSize()) /
                     static_cast<float>(size);
