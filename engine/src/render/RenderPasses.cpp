@@ -249,7 +249,7 @@ namespace mage {
         else gfx::Framebuffer::bindDefault();
         gfx::setViewport(context.sceneColor.getWidth(), context.sceneColor.getHeight());
 
-        m_Fullscreen.draw(*source, context.view.exposure);
+        m_Fullscreen.draw(*source, context.view.exposure, context.view.color);
 
         ++context.stats.drawCalls;
         ++context.stats.shaderBinds;
