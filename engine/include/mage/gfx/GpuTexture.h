@@ -32,6 +32,10 @@ namespace mage {
 
     private:
         friend class gfx::EnvironmentBaker;
+        friend class ResourceManager;
+        static float anisotropyLimit();
+        void setAnisotropy(float level);
+        bool m_Filterable = false;
         unsigned int m_Texture = 0;
 
         int m_Width = 0;

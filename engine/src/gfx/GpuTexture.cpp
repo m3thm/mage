@@ -6,9 +6,14 @@
 #include <glad/glad.h>
 
 #include <utility>
+#include <cstring>
 
 namespace mage {
     namespace {
+        // GLAD targets 3.3. EXT, ARB and core 4.6 share these tokens.
+        constexpr GLenum textureAnisotropy = 0x84FE;
+        constexpr GLenum maxTextureAnisotropy = 0x84FF;
+
         GLint wrapMode(ModelWrap value) {
             switch (value) {
             case ModelWrap::Repeat: return GL_REPEAT;
@@ -36,6 +41,31 @@ namespace mage {
             default: return 0;
             }
         }
+    }
+
+    float GpuTexture::anisotropyLimit() {
+        GLint major = 0, minor = 0, count = 0;
+        glGetIntegerv(GL_MAJOR_VERSION, &major);
+        glGetIntegerv(GL_MINOR_VERSION, &minor);
+        bool supported = major > 4 || (major == 4 && minor >= 6);
+        glGetIntegerv(GL_NUM_EXTENSIONS, &count);
+        for (GLint i = 0; !supported && i < count; ++i) {
+            const auto* ext = reinterpret_cast<const char*>(glGetStringi(GL_EXTENSIONS, i));
+            supported = ext && (std::strcmp(ext, "GL_EXT_texture_filter_anisotropic") == 0 ||
+                std::strcmp(ext, "GL_ARB_texture_filter_anisotropic") == 0);
+        }
+        GLfloat limit = 1.0f;
+        if (supported) glGetFloatv(maxTextureAnisotropy, &limit);
+        return limit;
+    }
+
+    void GpuTexture::setAnisotropy(float level) {
+        if (!m_Filterable || !m_Texture) return;
+        GLint previous = 0;
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
+        glBindTexture(GL_TEXTURE_2D, m_Texture);
+        glTexParameterf(GL_TEXTURE_2D, textureAnisotropy, level);
+        glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
     }
 
     GpuTexture::GpuTexture(const TextureData& data) {
@@ -126,6 +156,8 @@ namespace mage {
             return;
         }
 
+        m_Filterable = magFilter == GL_LINEAR &&
+            (minFilter == GL_LINEAR_MIPMAP_LINEAR || minFilter == GL_LINEAR_MIPMAP_NEAREST);
         m_Width = width;
         m_Height = height;
         m_Encoding = encoding;
@@ -147,6 +179,7 @@ namespace mage {
     }
 
     void GpuTexture::takeOwnership(GpuTexture& other) noexcept {
+        m_Filterable = std::exchange(other.m_Filterable, false);
         m_Texture = std::exchange(other.m_Texture, 0u);
 
         m_Width = std::exchange(other.m_Width, 0);

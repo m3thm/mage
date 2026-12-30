@@ -30,10 +30,17 @@ namespace mage {
         gfx::GlState& m_GlState;
         bool m_Initialized = false;
         bool m_FrameActive = false;
+        float m_AnisotropyLimit = 1.0f;
+        float m_Anisotropy = 1.0f;
 
     public:
         ResourceManager(const ResourceManager&) = delete;
         ResourceManager& operator=(const ResourceManager&) = delete;
+
+        // Call between frames. Applies to existing and future mipmapped material textures.
+        bool setAnisotropy(float level);
+        float anisotropy() const noexcept { return m_Anisotropy; }
+        float maxAnisotropy() const noexcept { return m_AnisotropyLimit; }
 
         MeshHandle createMesh(const MeshData& data);
         ModelHandle createModel(const ModelData& data, ShaderHandle shader);

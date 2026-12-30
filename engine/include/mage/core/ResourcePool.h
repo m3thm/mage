@@ -106,6 +106,14 @@ namespace mage {
             m_FreeHead = handle.index;
         }
 
+        // Visitors may edit values but must not add or remove slots.
+        template<typename Visitor>
+        void forEach(Visitor visit) {
+            for (auto& slot : m_Slots) {
+                if (slot.value) visit(*slot.value);
+            }
+        }
+
         void clear() noexcept {
             for (std::size_t i = 0; i < m_Slots.size(); ++i) {
                 if (!m_Slots[i].value.has_value()) {
