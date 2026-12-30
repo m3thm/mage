@@ -18,13 +18,7 @@ layout(location = 2) in vec2 vertexTexCoord;
 layout(location = 3) in vec4 vertexTangent;
 #endif
 
-layout(std140) uniform FrameData {
-    mat4 view;
-    mat4 projection;
-    mat4 viewProjection;
-    vec4 eyeAndTime;
-    vec4 clipAndExposure;
-} frame;
+#include "frame.glsl"
 
 uniform mat4 uModel;
 

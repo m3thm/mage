@@ -58,8 +58,10 @@ namespace mage {
                     view.nearPlane,
                     view.farPlane,
                     view.exposure,
-                    0.0f
-                }
+                    view.specularIblStrength
+                },
+                packVector(glm::vec4(view.fog.color, view.fog.density)),
+                { view.fog.start, view.fog.baseHeight, view.fog.heightFalloff, 0.0f }
             };
         }
 
@@ -860,6 +862,12 @@ void main() {
             !m_Output.create({ m_Width, m_Height, 1,
                 gfx::FramebufferLayout::ColorAndDepth, gfx::FramebufferColor::RGBA8 })) {
             gfx::Framebuffer::bindDefault();
+            return false;
+        }
+
+        if (!view.color.isValid() || !view.fog.isValid() ||
+            !std::isfinite(view.specularIblStrength) || view.specularIblStrength < 0.0f) {
+            Log::error("Invalid color grading, fog or specular IBL settings");
             return false;
         }
 
