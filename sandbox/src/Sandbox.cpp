@@ -68,12 +68,17 @@ namespace {
 		bool specularIbl = true;
 		int skyPreview = 0; // 0 = source, 1 = irradiance, 2 = GGX
 		float prefilterMip = 0.0f;
-		float diffuseIblStrength = 1.0f;
+		// Farm Field supplies broad sky fill. The directional light supplies the sun.
+		float diffuseIblStrength = 0.35f;
+		float specularIblStrength = 1.0f;
 
 		mage::Light flashlight;
 		bool flashlightEnabled = false;
 
 		float exposure = 1.0f;
+		mage::ColorSettings color{ mage::ToneMapper::Filmic };
+		bool fogEnabled = false;
+		mage::FogSettings fog{ { 0.55f, 0.65f, 0.8f }, 0.035f, 1.0f, 0.0f, 0.0f };
 	};
 
 	struct FrameTiming {
@@ -395,6 +400,9 @@ namespace {
 		ImGui::SliderFloat("Diffuse strength", &scene.diffuseIblStrength,
 			0.0f, 4.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
 
+		ImGui::SliderFloat("Specular strength", &scene.specularIblStrength,
+			0.0f, 4.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+
 		const char* const previews[] = { "Original sky", "Diffuse irradiance", "GGX prefilter" };
 		ImGui::Combo("Sky preview", &scene.skyPreview, previews, 3);
 		if (scene.skyPreview == 2) {
@@ -405,10 +413,39 @@ namespace {
 
 		ImGui::SeparatorText("Lights");
 		ImGui::Checkbox("Directional light", &scene.directionalEnabled);
+		ImGui::SliderFloat("Sun strength", &scene.directional.strength,
+			0.0f, 10.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
 		ImGui::Checkbox("Flashlight", &scene.flashlightEnabled);
 
 		ImGui::SeparatorText("Presentation");
-		ImGui::SliderFloat("Exposure", &scene.exposure, 0.1f, 4.0f, "%.2f");
+		constexpr auto clamp = ImGuiSliderFlags_AlwaysClamp;
+		float filtering = rm.anisotropy();
+		if (rm.maxAnisotropy() > 1.0f) {
+			if (ImGui::SliderFloat("Anisotropy", &filtering, 1, rm.maxAnisotropy(), "%.0fx", clamp))
+				rm.setAnisotropy(filtering);
+		} else {
+			ImGui::TextDisabled("Anisotropy unavailable");
+		}
+		ImGui::SliderFloat("Exposure", &scene.exposure, 0.1f, 4.0f, "%.2f", clamp);
+		bool filmic = scene.color.toneMapper == mage::ToneMapper::Filmic;
+		if (ImGui::Checkbox("Filmic tone mapping", &filmic))
+			scene.color.toneMapper = filmic ? mage::ToneMapper::Filmic : mage::ToneMapper::Reinhard;
+		if (ImGui::TreeNode("Color grading")) {
+			ImGui::SliderFloat3("RGB gain", glm::value_ptr(scene.color.gain), 0, 2, "%.2f", clamp);
+			ImGui::SliderFloat("Contrast", &scene.color.contrast, 0, 2, "%.2f", clamp);
+			ImGui::SliderFloat("Saturation", &scene.color.saturation, 0, 2, "%.2f", clamp);
+			if (ImGui::Button("Neutral grade")) scene.color = mage::ColorSettings{ scene.color.toneMapper };
+			ImGui::TreePop();
+		}
+		ImGui::Checkbox("Fog", &scene.fogEnabled);
+		if (scene.fogEnabled) {
+			ImGui::ColorEdit3("Fog color (linear)", glm::value_ptr(scene.fog.color), ImGuiColorEditFlags_NoInputs);
+			ImGui::SliderFloat("Density", &scene.fog.density, 0, 0.3f, "%.4f", clamp);
+			ImGui::SliderFloat("Fog start", &scene.fog.start, 0, 100, "%.2f", clamp);
+			ImGui::SliderFloat("Base height", &scene.fog.baseHeight, -20, 20, "%.2f", clamp);
+			ImGui::SliderFloat("Height falloff", &scene.fog.heightFalloff, 0, 3, "%.3f", clamp);
+			ImGui::TextDisabled("Zero falloff gives uniform distance fog");
+		}
 
 		ImGui::SeparatorText("Input");
 		ImGui::Text("Mode: %s", uiMode ? "UI (cursor released)" : "Camera (cursor captured)");
@@ -699,6 +736,9 @@ int runSandbox(mage::Application& app, bool debugOutputEnabled) {
 
 				view.timeSeconds = elapsedTime;
 				view.exposure = scene.exposure;
+				view.color = scene.color;
+				if (scene.fogEnabled) view.fog = scene.fog;
+				view.specularIblStrength = scene.specularIblStrength;
 
 				view.irradiance = irradiance;
 				view.prefiltered = scene.specularIbl ? prefiltered : CubemapHandle{};
